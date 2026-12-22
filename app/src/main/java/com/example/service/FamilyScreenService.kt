@@ -50,6 +50,7 @@ class FamilyScreenService : Service() {
     private var scheduledTestJob: Job? = null
     private var networkCallbackRegistered = false
     private var screenReceiverRegistered = false
+    private var userStopped = false
 
     private val connectivityManager by lazy {
         getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -87,12 +88,16 @@ class FamilyScreenService : Service() {
         startForegroundSafely(app.webSocketManager.connectionState.value.labelVi)
         when (intent?.action) {
             ACTION_CONNECT_WS -> {
+                userStopped = false
+                ServiceWatchdogReceiver.schedule(this)
                 serviceScope.launch {
                     val settings = app.settingsStore.getSnapshot()
                     app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
+                    syncOnceIfPaired()
                 }
             }
             ACTION_CONNECT_PAIRING -> {
+                userStopped = false
                 val pairToken = intent.getStringExtra(EXTRA_PAIR_TOKEN).orEmpty()
                 serviceScope.launch {
                     val settings = app.settingsStore.getSnapshot()
@@ -100,6 +105,8 @@ class FamilyScreenService : Service() {
                 }
             }
             ACTION_DISCONNECT_WS -> {
+                userStopped = true
+                ServiceWatchdogReceiver.cancel(this)
                 app.webSocketManager.disconnect("Người dùng tắt kết nối")
             }
             ACTION_SCHEDULE_TEST_OVERLAY -> {
@@ -120,15 +127,16 @@ class FamilyScreenService : Service() {
                 app.webSocketManager.sendPing()
             }
             else -> {
+                userStopped = false
                 serviceScope.launch {
                     val settings = app.settingsStore.getSnapshot()
                     val state = app.webSocketManager.connectionState.value
-                    if (settings.serverUrl.isNotBlank() &&
-                        settings.deviceToken.isNotBlank() &&
-                        state != ConnectionState.CONNECTED &&
-                        state != ConnectionState.CONNECTING
-                    ) {
-                        app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
+                    if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
+                        ServiceWatchdogReceiver.schedule(this@FamilyScreenService)
+                        if (state != ConnectionState.CONNECTED && state != ConnectionState.CONNECTING) {
+                            app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
+                        }
+                        syncOnceIfPaired()
                     }
                 }
             }
@@ -136,9 +144,20 @@ class FamilyScreenService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!userStopped) {
+            app.logger.warn(tag, "App vừa rời khỏi danh sách gần đây — hẹn tự bật lại sau 2s")
+            ServiceWatchdogReceiver.schedule(applicationContext, 2_000L)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         scheduledTestJob?.cancel()
         _countdownSeconds.value = null
+        if (!userStopped) {
+            ServiceWatchdogReceiver.schedule(applicationContext, 3_000L)
+        }
         unregisterHooks()
         serviceScope.cancel()
         app.logger.warn(tag, "FamilyScreenService đã dừng")
@@ -154,7 +173,9 @@ class FamilyScreenService : Service() {
                     is WsIncomingEvent.MessageReceived -> handleIncomingMessage(event.message)
                     is WsIncomingEvent.DismissRequested -> app.overlayManager.dismissCurrent(event.messageId)
                     is WsIncomingEvent.PairConfirmed -> {
+                        userStopped = false
                         app.settingsStore.updateDeviceCredentials(event.deviceId, event.deviceToken)
+                        ServiceWatchdogReceiver.schedule(this@FamilyScreenService)
                         app.logger.info(tag, "Đã ghép nối thành công TV: ${event.deviceId}")
                         val settings = app.settingsStore.getSnapshot()
                         app.webSocketManager.connect(settings.serverUrl, event.deviceToken)
@@ -164,22 +185,26 @@ class FamilyScreenService : Service() {
         }
     }
 
+    private suspend fun syncOnceIfPaired() {
+        val settings = app.settingsStore.getSnapshot()
+        if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) return
+        val res = app.cloudClient.fetchMissedMessages(
+            rawServerUrl = settings.serverUrl,
+            deviceToken = settings.deviceToken,
+            sinceSeq = settings.lastAckedSeq
+        )
+        res.onSuccess { list ->
+            for (msg in list) {
+                handleIncomingMessage(msg)
+            }
+        }
+    }
+
     private fun startHttpSyncLoop() {
         serviceScope.launch {
             while (true) {
+                syncOnceIfPaired()
                 delay(8_000L)
-                val settings = app.settingsStore.getSnapshot()
-                if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) continue
-                val res = app.cloudClient.fetchMissedMessages(
-                    rawServerUrl = settings.serverUrl,
-                    deviceToken = settings.deviceToken,
-                    sinceSeq = settings.lastAckedSeq
-                )
-                res.onSuccess { list ->
-                    for (msg in list) {
-                        handleIncomingMessage(msg)
-                    }
-                }
             }
         }
     }
@@ -286,7 +311,9 @@ class FamilyScreenService : Service() {
             .setContentTitle(getString(R.string.service_notification_title))
             .setContentText(contentText)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .build()
     }
@@ -296,10 +323,12 @@ class FamilyScreenService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.service_channel_name),
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = getString(R.string.service_channel_desc)
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
@@ -341,7 +370,7 @@ class FamilyScreenService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "family_screen_ws_channel"
+        private const val CHANNEL_ID = "family_screen_keepalive_v2"
         private const val NOTIFICATION_ID = 1001
 
         const val ACTION_START_OR_SYNC = "com.example.action.START_OR_SYNC"

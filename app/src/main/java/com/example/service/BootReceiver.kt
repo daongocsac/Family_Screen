@@ -24,7 +24,12 @@ class BootReceiver : BroadcastReceiver() {
                 val settings = app.settingsStore.getSnapshot()
                 if (settings.autoStartOnBoot) {
                     app.logger.info("FS_BOOT", "Khởi động FamilyScreenService từ $action")
-                    FamilyScreenService.start(context, FamilyScreenService.ACTION_START_OR_SYNC)
+                    if (settings.serverUrl.isNotBlank() && settings.deviceToken.isNotBlank()) {
+                        ServiceWatchdogReceiver.schedule(context, 15_000L)
+                    }
+                    runCatching {
+                        FamilyScreenService.start(context, FamilyScreenService.ACTION_START_OR_SYNC)
+                    }
                 }
             } finally {
                 pendingResult.finish()

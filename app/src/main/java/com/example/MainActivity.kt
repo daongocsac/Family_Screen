@@ -114,10 +114,17 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                 AppDestination.HOME -> HomeScreen(
                     settings = settings,
                     systemStatus = systemStatus,
+                    connectionState = connectionState,
+                    lastWsError = lastWsError,
+                    qrPayload = qrPayload,
+                    activePair = activePair,
+                    pairLoading = pairLoading,
+                    pairError = pairError,
                     messageCount = messages.size,
                     overlayShowing = overlayShowing,
                     testCountdown = testCountdown,
                     onRefreshStatus = { viewModel.refreshSystemStatus() },
+                    onRequestPairCode = { viewModel.requestPairingCode(it) },
                     onScheduleTestOverlay = { delay, img, imp ->
                         viewModel.scheduleTestOverlay(delay, img, imp)
                     },

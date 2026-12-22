@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -28,34 +31,51 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.QrCodeGenerator
 import com.example.data.model.AppSettings
+import com.example.data.model.ConnectionState
+import com.example.data.remote.PairCreateResult
 import com.example.service.PermissionHelper
 import com.example.ui.SystemStatusUi
 import com.example.ui.components.StatusPill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(
     settings: AppSettings,
     systemStatus: SystemStatusUi,
+    connectionState: ConnectionState,
+    lastWsError: String?,
+    qrPayload: String,
+    activePair: PairCreateResult?,
+    pairLoading: Boolean,
+    pairError: String?,
     messageCount: Int,
     overlayShowing: Boolean,
     testCountdown: Int?,
     onRefreshStatus: () -> Unit,
+    onRequestPairCode: (String) -> Unit,
     onScheduleTestOverlay: (delaySeconds: Int, includeImage: Boolean, important: Boolean) -> Unit,
     onCancelTestOverlay: () -> Unit,
     onDismissOverlay: () -> Unit,
@@ -65,6 +85,15 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     var includeImage by remember { mutableStateOf(true) }
+    var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
+
+    val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, activePair) {
+        value = if (activePair != null && qrPayload.isNotBlank()) {
+            withContext(Dispatchers.Default) { QrCodeGenerator.generate(qrPayload, sizePx = 420) }
+        } else {
+            null
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -100,7 +129,7 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = if (systemStatus.canDrawOverlays) {
-                            "Tivi đã cho phép hiện tin nhắn. Bạn chuyển sang bước 2 nhé!"
+                            "Tivi đã cho phép hiện tin nhắn. Bạn chuyển sang bước tiếp theo nhé!"
                         } else {
                             "Bấm nút bên dưới để cho phép hiện tin nhắn khi đang xem YouTube."
                         },
@@ -143,26 +172,147 @@ fun HomeScreen(
                         Text("Kiểm tra lại")
                     }
                 }
+            }
+        }
 
-                if (!systemStatus.canDrawOverlays) {
+        // STEP 2 — Connect with phone (front and center!)
+        item {
+            StepCard(
+                stepNumber = "2",
+                title = "Kết nối với điện thoại bố mẹ",
+                isDone = connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
-                        text = "Nếu tivi không mở được mục cài đặt, hãy vào tab Cài đặt → Hỗ trợ kỹ thuật để nhờ người cài giúp.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()) {
+                            "Tivi đã kết nối sẵn sàng nhận tin từ điện thoại."
+                        } else {
+                            "Dán đường link từ Render (hoặc máy tính nhà), rồi bấm lấy mã 6 số."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
                     )
+                    StatusPill(
+                        label = connectionState.labelVi,
+                        isOk = when (connectionState) {
+                            ConnectionState.CONNECTED -> true
+                            ConnectionState.ERROR -> false
+                            else -> null
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = serverInput,
+                    onValueChange = { serverInput = it },
+                    label = { Text("Đường link máy chủ (ví dụ: https://ten-app.onrender.com)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_server_url_input")
+                )
+
+                Button(
+                    onClick = { onRequestPairCode(serverInput) },
+                    enabled = !pairLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .testTag("home_get_pair_code_button")
+                ) {
+                    Text(
+                        text = if (pairLoading) "Đang lấy mã..." else "Lấy mã 6 số để kết nối điện thoại",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+
+                if (!pairError.isNullOrBlank()) {
+                    Text(
+                        text = pairError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (!lastWsError.isNullOrBlank() && connectionState == ConnectionState.ERROR) {
+                    Text(
+                        text = "Lỗi kết nối: $lastWsError",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (activePair != null) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            val bmp = qrBitmap
+                            if (bmp != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(132.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White)
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Mã QR kết nối điện thoại",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Nhập 6 số này trên điện thoại:",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = activePair.pairCode,
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Hoặc quét mã QR (hiệu lực 5 phút).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // STEP 2 — One-tap 10s test
+        // STEP 3 — One-tap 10s test
         item {
             StepCard(
-                stepNumber = "2",
+                stepNumber = "3",
                 title = "Thử hiện tin nhắn trên YouTube",
                 isDone = messageCount > 0
             ) {
                 Text(
-                    text = "Bấm nút màu xanh bên dưới, sau đó bấm nút Home trên remote và mở YouTube. Đợi 10 giây, tin nhắn mẫu sẽ tự hiện lên!",
+                    text = "Bấm nút bên dưới, sau đó bấm nút Home trên remote và mở YouTube. Đợi 10 giây, tin nhắn mẫu sẽ tự hiện lên!",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -218,18 +368,18 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = { onScheduleTestOverlay(10, includeImage, false) },
                         enabled = systemStatus.canDrawOverlays,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 56.dp)
+                            .heightIn(min = 52.dp)
                             .testTag("home_test_10s_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("Thử sau 10 giây", style = MaterialTheme.typography.titleMedium)
@@ -238,7 +388,7 @@ fun HomeScreen(
                         onClick = { onScheduleTestOverlay(0, includeImage, false) },
                         enabled = systemStatus.canDrawOverlays,
                         modifier = Modifier
-                            .heightIn(min = 56.dp)
+                            .heightIn(min = 52.dp)
                             .testTag("home_show_now_button")
                     ) {
                         Text("Xem ngay")

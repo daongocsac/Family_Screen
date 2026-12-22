@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppSettings
+import com.example.data.model.DEFAULT_SERVER_URL
 import com.example.data.model.OverlayPosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -32,15 +33,15 @@ class SettingsStore(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
-            serverUrl = prefs[Keys.SERVER_URL] ?: "",
+            serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_SERVER_URL,
             deviceId = prefs[Keys.DEVICE_ID] ?: "",
             deviceToken = prefs[Keys.DEVICE_TOKEN] ?: "",
             deviceName = prefs[Keys.DEVICE_NAME] ?: "Xiaomi TV Phòng Khách",
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: true,
-            overlayDurationSeconds = (prefs[Keys.OVERLAY_DURATION_SEC] ?: 18).coerceIn(5, 60),
+            overlayDurationSeconds = (prefs[Keys.OVERLAY_DURATION_SEC] ?: 30).coerceIn(5, 3600),
             overlayPosition = prefs[Keys.OVERLAY_POSITION]
                 ?.let { raw -> runCatching { OverlayPosition.valueOf(raw) }.getOrNull() }
-                ?: OverlayPosition.TOP_RIGHT,
+                ?: OverlayPosition.CENTER,
             allowFocusForImportant = prefs[Keys.ALLOW_FOCUS_IMPORTANT] ?: false,
             lastAckedSeq = prefs[Keys.LAST_ACKED_SEQ] ?: 0L
         )

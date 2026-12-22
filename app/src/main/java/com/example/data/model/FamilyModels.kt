@@ -44,8 +44,10 @@ data class DiagnosticLogEntry(
     val message: String
 )
 
+const val DEFAULT_SERVER_URL = "https://family-screen-wnyw.onrender.com"
+
 data class AppSettings(
-    val serverUrl: String = "",
+    val serverUrl: String = DEFAULT_SERVER_URL,
     val deviceId: String = "",
     val deviceToken: String = "",
     val deviceName: String = "Xiaomi TV Phòng Khách",

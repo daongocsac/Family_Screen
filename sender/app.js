@@ -25,10 +25,33 @@
     historyList: document.getElementById("history-list")
   };
 
+  const DURATION_KEY = "family_screen_duration_v1";
   let session = loadSession();
+  let selectedDuration = loadDuration();
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
+
+  function loadDuration() {
+    const saved = Number(localStorage.getItem(DURATION_KEY) || 30);
+    return [15, 30, 60, 180, 300].includes(saved) ? saved : 30;
+  }
+
+  function setDuration(seconds) {
+    selectedDuration = seconds;
+    localStorage.setItem(DURATION_KEY, String(seconds));
+    document.querySelectorAll("[data-duration]").forEach((btn) => {
+      const val = Number(btn.getAttribute("data-duration"));
+      btn.classList.toggle("active", val === selectedDuration);
+    });
+  }
+
+  function formatDurationLabel(seconds) {
+    const s = Number(seconds || 30);
+    if (s >= 60 && s % 60 === 0) return `${s / 60} phút`;
+    if (s >= 60) return `${Math.floor(s / 60)}p${s % 60}s`;
+    return `${s}s`;
+  }
 
   function loadSession() {
     try {
@@ -200,7 +223,8 @@
           clientMsgId: makeClientMsgId(),
           text,
           mediaId,
-          priority: el.importantCheckbox.checked ? "IMPORTANT" : "NORMAL"
+          priority: el.importantCheckbox.checked ? "IMPORTANT" : "NORMAL",
+          durationSeconds: selectedDuration
         })
       });
       el.messageInput.value = "";
@@ -263,7 +287,7 @@
         const meta = document.createElement("div");
         meta.className = "history-meta";
         const time = document.createElement("span");
-        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)}`;
+        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)} • ${formatDurationLabel(msg.durationSeconds)}`;
         const badge = document.createElement("span");
         badge.className = `pill ${st.cls}`;
         badge.textContent = st.label;
@@ -318,6 +342,12 @@
       el.messageInput.focus();
     });
   });
+  document.querySelectorAll("[data-duration]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setDuration(Number(btn.getAttribute("data-duration") || 30));
+    });
+  });
+  setDuration(selectedDuration);
 
   // Pre-fill 6-digit PIN if opened from QR link (?code=123456)
   const params = new URLSearchParams(window.location.search);

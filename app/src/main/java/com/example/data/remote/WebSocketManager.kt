@@ -311,9 +311,10 @@ class WebSocketManager(
                         body = content.ifBlank { "Hình ảnh từ gia đình" },
                         imageUrl = parsed.imageUrl?.takeIf { it.isNotBlank() },
                         priority = priority,
-                        createdAtMs = parsed.ts ?: System.currentTimeMillis()
+                        createdAtMs = parsed.ts ?: System.currentTimeMillis(),
+                        durationSeconds = parsed.durationSeconds?.coerceIn(5, 3600)
                     )
-                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq}")
+                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq} dur=${message.durationSeconds ?: "default"}s")
                     _events.tryEmit(WsIncomingEvent.MessageReceived(message))
                 }
             }
@@ -336,7 +337,8 @@ class WebSocketManager(
                                 body = content.ifBlank { "Hình ảnh từ gia đình" },
                                 imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
                                 priority = priority,
-                                createdAtMs = item.createdAtMs ?: System.currentTimeMillis()
+                                createdAtMs = item.createdAtMs ?: System.currentTimeMillis(),
+                                durationSeconds = item.durationSeconds?.coerceIn(5, 3600)
                             )
                         )
                     )

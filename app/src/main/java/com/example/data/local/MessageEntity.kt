@@ -16,7 +16,8 @@ data class MessageEntity(
     val priority: String,
     val createdAtMs: Long,
     val displayedAtMs: Long?,
-    val isLocalTest: Boolean
+    val isLocalTest: Boolean,
+    val durationSeconds: Int = 30
 ) {
     fun toDomain(): FamilyMessage = FamilyMessage(
         id = id,
@@ -28,7 +29,8 @@ data class MessageEntity(
         priority = runCatching { MessagePriority.valueOf(priority) }.getOrDefault(MessagePriority.NORMAL),
         createdAtMs = createdAtMs,
         displayedAtMs = displayedAtMs,
-        isLocalTest = isLocalTest
+        isLocalTest = isLocalTest,
+        durationSeconds = durationSeconds
     )
 
     companion object {
@@ -42,7 +44,8 @@ data class MessageEntity(
             priority = msg.priority.name,
             createdAtMs = msg.createdAtMs,
             displayedAtMs = msg.displayedAtMs,
-            isLocalTest = msg.isLocalTest
+            isLocalTest = msg.isLocalTest,
+            durationSeconds = msg.durationSeconds ?: 30
         )
     }
 }

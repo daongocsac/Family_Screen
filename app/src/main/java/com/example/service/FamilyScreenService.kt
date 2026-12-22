@@ -236,12 +236,13 @@ class FamilyScreenService : Service() {
             app.settingsStore.updateLastAckedSeq(message.serverSeq)
         }
         brieflyWakeScreenHint()
+        val effectiveDuration = (message.durationSeconds ?: settings.overlayDurationSeconds).coerceIn(5, 3600)
         app.overlayManager.enqueue(
             message = message,
             options = OverlayDisplayOptions(
-                durationSeconds = settings.overlayDurationSeconds,
+                durationSeconds = effectiveDuration,
                 position = settings.overlayPosition,
-                allowFocusForImportant = settings.allowFocusForImportant
+                allowFocusForImportant = false
             )
         )
     }

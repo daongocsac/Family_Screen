@@ -7,8 +7,13 @@ const path = require("path");
 const { WebSocketServer, WebSocket } = require("ws");
 const {
   UPLOADS_DIR,
+  initStore,
+  isPostgresEnabled,
   getState,
   saveState,
+  saveStateNow,
+  saveMediaBinary,
+  readMediaBinary,
   addAudit,
   randomToken,
   generatePinCode,
@@ -91,6 +96,12 @@ function verifyMediaSig(mediaId, expStr, sig) {
   }
 }
 
+function clampDurationSeconds(raw) {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 30;
+  return Math.max(5, Math.min(3600, Math.round(num)));
+}
+
 function toWireMessage(msg, baseUrl) {
   return {
     type: "MESSAGE_NEW",
@@ -101,6 +112,7 @@ function toWireMessage(msg, baseUrl) {
     body: msg.text,
     imageUrl: msg.mediaId ? signMediaUrl(baseUrl, msg.mediaId, 900) : null,
     priority: msg.priority,
+    durationSeconds: clampDurationSeconds(msg.durationSeconds),
     ts: msg.createdAtMs
   };
 }
@@ -155,6 +167,7 @@ app.get("/api/health", (_req, res) => {
     onlineTvs,
     totalDevices: activeDevices.length,
     totalMessages: state.messages.length,
+    storage: isPostgresEnabled() ? "postgres" : "file",
     ts: Date.now()
   });
 });
@@ -237,7 +250,7 @@ app.post("/api/pair/claim", (req, res) => {
     revoked: false
   });
   session.claimedBy = senderId;
-  saveState();
+  saveStateNow();
   addAudit("PAIR_CLAIM", `${senderName} đã ghép nối với ${device.deviceName}`);
 
   // Notify TV waiting on pairingSocket immediately
@@ -294,34 +307,38 @@ app.post("/api/media", (req, res) => {
   const sender = findSender(extractBearer(req));
   if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
 
-  upload.single("image")(req, res, (err) => {
+  upload.single("image")(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || "Tải ảnh thất bại." });
     }
     if (!req.file) {
       return res.status(400).json({ error: "Bạn chưa chọn ảnh nào." });
     }
-    const state = getState();
-    const mediaId = path.parse(req.file.filename).name;
-    state.media.push({
-      mediaId,
-      filename: req.file.filename,
-      mimeType: req.file.mimetype,
-      sizeBytes: req.file.size,
-      deviceId: sender.deviceId,
-      createdAtMs: Date.now()
-    });
-    saveState();
-    addAudit("MEDIA_UPLOAD", `${sender.senderName} tải ảnh (${Math.round(req.file.size / 1024)}KB)`);
-    res.json({
-      mediaId,
-      sizeBytes: req.file.size,
-      previewUrl: signMediaUrl(baseUrlFromReq(req), mediaId, 900)
-    });
+    try {
+      const mediaId = path.parse(req.file.filename).name;
+      const meta = {
+        mediaId,
+        filename: req.file.filename,
+        mimeType: req.file.mimetype,
+        sizeBytes: req.file.size,
+        deviceId: sender.deviceId,
+        createdAtMs: Date.now()
+      };
+      await saveMediaBinary(meta, req.file.path);
+      addAudit("MEDIA_UPLOAD", `${sender.senderName} tải ảnh (${Math.round(req.file.size / 1024)}KB)`);
+      res.json({
+        mediaId,
+        sizeBytes: req.file.size,
+        previewUrl: signMediaUrl(baseUrlFromReq(req), mediaId, 900)
+      });
+    } catch (dbErr) {
+      console.error("Lỗi lưu ảnh:", dbErr.message);
+      res.status(500).json({ error: "Không lưu được ảnh trên máy chủ." });
+    }
   });
 });
 
-app.get("/api/media/:mediaId", (req, res) => {
+app.get("/api/media/:mediaId", async (req, res) => {
   const { mediaId } = req.params;
   const { exp, sig } = req.query;
   const sender = findSender(extractBearer(req));
@@ -332,11 +349,16 @@ app.get("/api/media/:mediaId", (req, res) => {
   }
   const item = getState().media.find((m) => m.mediaId === mediaId);
   if (!item) return res.status(404).json({ error: "Không tìm thấy ảnh." });
-  const fp = path.join(UPLOADS_DIR, item.filename);
-  if (!fs.existsSync(fp)) return res.status(404).json({ error: "Ảnh đã bị xóa." });
-  res.setHeader("Content-Type", item.mimeType);
-  res.setHeader("Cache-Control", "private, max-age=300");
-  fs.createReadStream(fp).pipe(res);
+  try {
+    const media = await readMediaBinary(item);
+    if (!media) return res.status(404).json({ error: "Ảnh đã bị xóa." });
+    res.setHeader("Content-Type", media.mimeType);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.send(media.buffer);
+  } catch (dbErr) {
+    console.error("Lỗi đọc ảnh:", dbErr.message);
+    res.status(500).json({ error: "Không tải được ảnh." });
+  }
 });
 
 // ---- Messages ----
@@ -349,6 +371,7 @@ app.post("/api/messages", (req, res) => {
   const text = String(req.body?.text || "").trim().slice(0, 500);
   const mediaId = req.body?.mediaId ? String(req.body.mediaId) : null;
   const priority = req.body?.priority === "IMPORTANT" ? "IMPORTANT" : "NORMAL";
+  const durationSeconds = clampDurationSeconds(req.body?.durationSeconds);
 
   if (!text && !mediaId) {
     return res.status(400).json({ error: "Hãy nhập tin nhắn hoặc chọn ảnh trước khi gửi." });
@@ -362,7 +385,7 @@ app.post("/api/messages", (req, res) => {
     return res.json({
       message: duplicate,
       deduplicated: true,
-      tvOnline: (tvSockets.get(sender.deviceId)?.size || 0) > 0
+      tvOnline: isDeviceOnline(sender.deviceId)
     });
   }
 
@@ -381,6 +404,7 @@ app.post("/api/messages", (req, res) => {
     text: text || "Hình ảnh từ gia đình",
     mediaId,
     priority,
+    durationSeconds,
     status: "QUEUED",
     createdAtMs: Date.now(),
     displayedAtMs: null
@@ -389,7 +413,7 @@ app.post("/api/messages", (req, res) => {
   if (state.messages.length > MAX_MESSAGES_HISTORY) {
     state.messages.length = MAX_MESSAGES_HISTORY;
   }
-  saveState();
+  saveStateNow();
 
   const baseUrl = baseUrlFromReq(req);
   const pushedCount = sendToTv(sender.deviceId, toWireMessage(msg, baseUrl));
@@ -399,7 +423,7 @@ app.post("/api/messages", (req, res) => {
   }
   addAudit(
     "MESSAGE_NEW",
-    `${sender.senderName} gửi tin #${msg.seq} (${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
+    `${sender.senderName} gửi tin #${msg.seq} (${durationSeconds}s, ${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
   );
 
   res.status(201).json({
@@ -458,6 +482,7 @@ app.get("/api/messages", (req, res) => {
   }
   items = items.slice(0, 100).map((m) => ({
     ...m,
+    durationSeconds: clampDurationSeconds(m.durationSeconds),
     imageUrl: m.mediaId ? signMediaUrl(baseUrl, m.mediaId, 900) : null
   }));
 
@@ -592,6 +617,7 @@ wss.on("connection", (ws, req) => {
           body: m.text,
           imageUrl: m.mediaId ? signMediaUrl(reqBaseUrl, m.mediaId, 900) : null,
           priority: m.priority,
+          durationSeconds: clampDurationSeconds(m.durationSeconds),
           createdAtMs: m.createdAtMs
         }));
       ws.send(JSON.stringify({ type: "SYNC_RESPONSE", messages: missed }));
@@ -655,17 +681,29 @@ function listLanUrls(port) {
   return urls;
 }
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log("");
-  console.log("==================================================");
-  console.log("  Family Screen da san sang!");
-  console.log(`  Mo tren may tinh nay : http://localhost:${PORT}`);
-  const lanUrls = listLanUrls(PORT);
-  if (lanUrls.length > 0) {
-    console.log("  Dung tren Tivi & Dien thoai (cung Wi-Fi):");
-    lanUrls.forEach((u) => console.log(`    -> ${u}`));
+async function startServer() {
+  try {
+    await initStore();
+  } catch (err) {
+    console.error("[DB] Khởi tạo PostgreSQL thất bại, dừng server để kiểm tra DATABASE_URL:", err.message);
+    process.exit(1);
   }
-  console.log("  (Dung tat cua so nay khi dang dung thu)");
-  console.log("==================================================");
-  console.log("");
-});
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log("");
+    console.log("==================================================");
+    console.log("  Family Screen da san sang!");
+    console.log(`  Che do luu tru       : ${isPostgresEnabled() ? "PostgreSQL (vinh vien)" : "File tam data/store.json"}`);
+    console.log(`  Mo tren may tinh nay : http://localhost:${PORT}`);
+    const lanUrls = listLanUrls(PORT);
+    if (lanUrls.length > 0) {
+      console.log("  Dung tren Tivi & Dien thoai (cung Wi-Fi):");
+      lanUrls.forEach((u) => console.log(`    -> ${u}`));
+    }
+    console.log("  (Dung tat cua so nay khi dang dung thu)");
+    console.log("==================================================");
+    console.log("");
+  });
+}
+
+startServer();
+

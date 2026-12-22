@@ -157,6 +157,9 @@ class CloudPairingClient {
                         } else {
                             MessagePriority.NORMAL
                         }
+                        val duration = obj.optInt("durationSeconds", 0)
+                            .takeIf { it > 0 }
+                            ?.coerceIn(5, 3600)
                         add(
                             FamilyMessage(
                                 id = obj.getString("id"),
@@ -165,7 +168,8 @@ class CloudPairingClient {
                                 body = obj.optString("text").ifBlank { "Hình ảnh từ gia đình" },
                                 imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
                                 priority = priority,
-                                createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis())
+                                createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                                durationSeconds = duration
                             )
                         )
                     }

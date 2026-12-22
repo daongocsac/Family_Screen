@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -31,10 +32,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.ArrayDeque
+import java.util.Locale
 
 data class OverlayDisplayOptions(
-    val durationSeconds: Int = 18,
-    val position: OverlayPosition = OverlayPosition.TOP_RIGHT,
+    val durationSeconds: Int = 30,
+    val position: OverlayPosition = OverlayPosition.CENTER,
     val allowFocusForImportant: Boolean = false
 )
 
@@ -106,11 +108,11 @@ class OverlayManager(
             return
         }
 
+        val safeDuration = options.durationSeconds.coerceIn(5, 3600)
         val themedContext = ContextThemeWrapper(context, R.style.Theme_MyApplication)
         val view = LayoutInflater.from(themedContext).inflate(R.layout.view_overlay_banner, null)
-        bindView(view, message, options)
+        bindView(view, message, safeDuration)
 
-        val wantsFocus = message.priority == MessagePriority.IMPORTANT && options.allowFocusForImportant
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -118,54 +120,37 @@ class OverlayManager(
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        val flags = if (wantsFocus) {
+        // Full-screen non-focusable overlay: covers the TV screen for the parent-chosen duration
+        // without hijacking or blocking the TV remote Back key.
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        } else {
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        }
-
-        val density = context.resources.displayMetrics.density
-        val marginPx = (28 * density).toInt()
-        val maxWidthPx = if (options.position == OverlayPosition.BOTTOM_CENTER) {
-            (720 * density).toInt().coerceAtMost(context.resources.displayMetrics.widthPixels - marginPx * 2)
-        } else {
-            (500 * density).toInt().coerceAtMost(context.resources.displayMetrics.widthPixels - marginPx * 2)
-        }
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 
         val params = WindowManager.LayoutParams(
-            maxWidthPx,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             windowType,
             flags,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = when (options.position) {
-                OverlayPosition.TOP_RIGHT -> Gravity.TOP or Gravity.END
-                OverlayPosition.TOP_LEFT -> Gravity.TOP or Gravity.START
-                OverlayPosition.BOTTOM_CENTER -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                OverlayPosition.CENTER -> Gravity.CENTER
-            }
-            x = if (options.position == OverlayPosition.BOTTOM_CENTER || options.position == OverlayPosition.CENTER) 0 else marginPx
-            y = marginPx
-            windowAnimations = android.R.style.Animation_Toast
+            gravity = Gravity.CENTER
+            windowAnimations = android.R.style.Animation_Dialog
         }
 
         try {
             view.alpha = 0f
             windowManager.addView(view, params)
-            view.animate().alpha(1f).setDuration(220L).start()
+            view.animate().alpha(1f).setDuration(240L).start()
             currentView = view
             currentMessageId = message.id
             _isShowing.value = true
             logger.info(
                 tag,
-                "Đã hiển thị overlay id=${message.id} (${options.position.name}, focus=$wantsFocus, ${options.durationSeconds}s)"
+                "Đã hiển thị overlay toàn màn hình id=${message.id} (${safeDuration}s)"
             )
             onMessageDisplayed(message)
-            startCountdown(view, options.durationSeconds)
+            startCountdown(view, safeDuration)
         } catch (e: WindowManager.BadTokenException) {
             logger.error(tag, "Thiết bị từ chối cửa sổ overlay (BadTokenException)", e)
             currentView = null
@@ -184,20 +169,26 @@ class OverlayManager(
         }
     }
 
-    private fun bindView(view: View, message: FamilyMessage, options: OverlayDisplayOptions) {
+    private fun bindView(view: View, message: FamilyMessage, durationSeconds: Int) {
+        val cardView = view.findViewById<LinearLayout>(R.id.overlay_card)
         val senderText = view.findViewById<TextView>(R.id.overlay_sender)
         val bodyText = view.findViewById<TextView>(R.id.overlay_body)
         val badgeText = view.findViewById<TextView>(R.id.overlay_important_badge)
         val countdownText = view.findViewById<TextView>(R.id.overlay_countdown)
         val imageView = view.findViewById<ImageView>(R.id.overlay_image)
-        val actionsRow = view.findViewById<LinearLayout>(R.id.overlay_actions_row)
-        val dismissButton = view.findViewById<TextView>(R.id.overlay_dismiss_hint)
+
+        cardView.setBackgroundResource(
+            if (message.priority == MessagePriority.IMPORTANT) {
+                R.drawable.bg_overlay_card_important
+            } else {
+                R.drawable.bg_overlay_card
+            }
+        )
 
         runCatching { ResourcesCompat.getFont(context, R.font.be_vietnam_pro) }.getOrNull()?.let { tf ->
             senderText.typeface = tf
             bodyText.typeface = tf
             badgeText.typeface = tf
-            dismissButton.typeface = tf
         }
         runCatching { ResourcesCompat.getFont(context, R.font.jetbrains_mono) }.getOrNull()?.let { tf ->
             countdownText.typeface = tf
@@ -206,17 +197,12 @@ class OverlayManager(
         senderText.text = message.senderName
         bodyText.text = message.body
         badgeText.visibility = if (message.priority == MessagePriority.IMPORTANT) View.VISIBLE else View.GONE
-        countdownText.text = context.getString(R.string.overlay_countdown_format, options.durationSeconds)
-
-        val wantsFocus = message.priority == MessagePriority.IMPORTANT && options.allowFocusForImportant
-        actionsRow.visibility = if (wantsFocus) View.VISIBLE else View.GONE
-        dismissButton.setOnClickListener { dismissCurrent(message.id) }
-        if (wantsFocus) {
-            dismissButton.requestFocus()
-        }
+        countdownText.text = formatCountdown(durationSeconds)
 
         val imageModel: Any? = message.localDrawableRes ?: message.imageUrl
         if (imageModel != null) {
+            bodyText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            bodyText.maxLines = 4
             imageView.visibility = View.VISIBLE
             val request = ImageRequest.Builder(context)
                 .data(imageModel)
@@ -227,12 +213,27 @@ class OverlayManager(
                     onError = {
                         logger.warn(tag, "Không tải được ảnh overlay: $imageModel")
                         imageView.visibility = View.GONE
+                        bodyText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42f)
+                        bodyText.maxLines = 6
                     }
                 )
                 .build()
             imageLoader.enqueue(request)
         } else {
+            bodyText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42f)
+            bodyText.maxLines = 6
             imageView.visibility = View.GONE
+        }
+    }
+
+    private fun formatCountdown(remainingSeconds: Int): String {
+        return if (remainingSeconds >= 60) {
+            val mins = remainingSeconds / 60
+            val secs = remainingSeconds % 60
+            val clock = String.format(Locale.US, "%02d:%02d", mins, secs)
+            context.getString(R.string.overlay_countdown_clock_format, clock)
+        } else {
+            context.getString(R.string.overlay_countdown_format, remainingSeconds)
         }
     }
 
@@ -243,7 +244,7 @@ class OverlayManager(
             for (remaining in durationSeconds downTo 1) {
                 mainHandler.post {
                     if (view === currentView) {
-                        countdownText.text = context.getString(R.string.overlay_countdown_format, remaining)
+                        countdownText.text = formatCountdown(remaining)
                     }
                 }
                 delay(1000L)

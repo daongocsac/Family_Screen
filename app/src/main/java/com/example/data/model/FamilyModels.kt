@@ -32,7 +32,8 @@ data class FamilyMessage(
     val priority: MessagePriority = MessagePriority.NORMAL,
     val createdAtMs: Long = System.currentTimeMillis(),
     val displayedAtMs: Long? = null,
-    val isLocalTest: Boolean = false
+    val isLocalTest: Boolean = false,
+    val durationSeconds: Int? = null
 )
 
 data class DiagnosticLogEntry(
@@ -49,8 +50,8 @@ data class AppSettings(
     val deviceToken: String = "",
     val deviceName: String = "Xiaomi TV Phòng Khách",
     val autoStartOnBoot: Boolean = true,
-    val overlayDurationSeconds: Int = 18,
-    val overlayPosition: OverlayPosition = OverlayPosition.TOP_RIGHT,
+    val overlayDurationSeconds: Int = 30,
+    val overlayPosition: OverlayPosition = OverlayPosition.CENTER,
     val allowFocusForImportant: Boolean = false,
     val lastAckedSeq: Long = 0L
 )
@@ -72,6 +73,7 @@ data class WsEnvelopeDto(
     val deviceToken: String? = null,
     val messageId: String? = null,
     val messages: List<WsMessageItemDto>? = null,
+    val durationSeconds: Int? = null,
     val ts: Long? = null
 )
 
@@ -84,5 +86,6 @@ data class WsMessageItemDto(
     val body: String? = null,
     val imageUrl: String? = null,
     val priority: String? = null,
+    val durationSeconds: Int? = null,
     val createdAtMs: Long? = null
 )

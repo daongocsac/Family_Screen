@@ -13,3 +13,6 @@ services:
         generateValue: true
       - key: MEDIA_RETENTION_DAYS
         value: "14"
+      - key: DATABASE_URL
+        sync: false
+

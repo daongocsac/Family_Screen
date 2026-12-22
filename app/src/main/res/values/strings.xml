@@ -19,4 +19,5 @@
     <string name="overlay_close_cd">Đóng thông báo</string>
     <string name="overlay_image_cd">Hình ảnh từ bố mẹ</string>
     <string name="overlay_countdown_format">Tự tắt sau %1$ds</string>
+    <string name="overlay_countdown_clock_format">Tự tắt sau %1$s</string>
 </resources>

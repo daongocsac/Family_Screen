@@ -1,0 +1,6 @@
+{
+  "name": "Family Screen",
+  "description": "Ứng dụng nhận thông báo gia đình thời gian thực cho Android TV Xiaomi (không phụ thuộc Google Play Services / FCM), hỗ trợ Overlay trên YouTube và WebSocket chạy nền.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

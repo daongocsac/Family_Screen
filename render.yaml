@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: family-screen
+    runtime: docker
+    dockerfilePath: ./cloud/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MEDIA_SIGNING_SECRET
+        generateValue: true
+      - key: MEDIA_RETENTION_DAYS
+        value: "14"

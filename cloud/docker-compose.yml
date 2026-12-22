@@ -1,0 +1,15 @@
+services:
+  family-screen:
+    build:
+      context: ..
+      dockerfile: cloud/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - family_screen_data:/app/cloud/data
+
+volumes:
+  family_screen_data:

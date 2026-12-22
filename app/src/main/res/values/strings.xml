@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Family Screen</string>
+    <string name="service_channel_name">Family Screen</string>
+    <string name="service_channel_desc">Giúp nhận tin nhắn gia đình ngay trên tivi</string>
+    <string name="service_notification_title">Family Screen đang sẵn sàng</string>
+    <string name="service_status_connected">Đã kết nối điện thoại</string>
+    <string name="service_status_connecting">Đang kết nối…</string>
+    <string name="service_status_disconnected">Chưa kết nối điện thoại</string>
+    <string name="service_status_error">Chưa kết nối được</string>
+
+    <!-- Navigation -->
+    <string name="nav_try">Thử ngay</string>
+    <string name="nav_messages">Tin đã nhận</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <!-- Overlay -->
+    <string name="overlay_default_sender">Bố mẹ</string>
+    <string name="overlay_badge_important">QUAN TRỌNG</string>
+    <string name="overlay_close_cd">Đóng thông báo</string>
+    <string name="overlay_image_cd">Hình ảnh từ bố mẹ</string>
+    <string name="overlay_countdown_format">Tự tắt sau %1$ds</string>
+</resources>

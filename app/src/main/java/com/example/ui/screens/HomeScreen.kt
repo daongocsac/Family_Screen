@@ -86,6 +86,7 @@ fun HomeScreen(
     val context = LocalContext.current
     var includeImage by remember { mutableStateOf(true) }
     var serverInput by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
+    var permissionOpenFailed by remember { mutableStateOf(false) }
 
     val qrBitmap by produceState<Bitmap?>(initialValue = null, qrPayload, activePair) {
         value = if (activePair != null && qrPayload.isNotBlank()) {
@@ -97,19 +98,19 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Family Screen",
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = "Nhận tin nhắn từ bố mẹ ngay trên ${settings.deviceName}, không cần thoát YouTube.",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -148,17 +149,26 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!systemStatus.canDrawOverlays) {
                         Button(
-                            onClick = { PermissionHelper.openOverlayPermissionSettings(context) },
+                            onClick = {
+                                val opened = PermissionHelper.openOverlayPermissionSettings(context)
+                                permissionOpenFailed = !opened
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 52.dp)
                                 .testTag("home_enable_overlay_button")
                         ) {
-                            Text("Bật cho phép ngay", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Bật cho phép ngay",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
                         }
                     }
                     OutlinedButton(
-                        onClick = onRefreshStatus,
+                        onClick = {
+                            permissionOpenFailed = false
+                            onRefreshStatus()
+                        },
                         modifier = Modifier
                             .heightIn(min = 52.dp)
                             .testTag("home_refresh_permission_button")
@@ -171,6 +181,37 @@ fun HomeScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Kiểm tra lại")
                     }
+                }
+
+                if (!systemStatus.canDrawOverlays && permissionOpenFailed) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Tivi Xiaomi này đang ẩn nút bật quyền. Bạn bật 1 lần qua máy tính (ADB) bằng lệnh:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = PermissionHelper.primaryOverlayAdbCommand(systemStatus.packageName),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                } else if (!systemStatus.canDrawOverlays) {
+                    Text(
+                        text = "Nếu bấm mà tivi không hiện công tắc bật quyền, cần mở khóa 1 lần qua ADB trên máy tính.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,22 +25,46 @@ object PermissionHelper {
     }
 
     fun openOverlayPermissionSettings(context: Context): Boolean {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent(
+        val candidates = mutableListOf<Intent>()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            candidates += Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:${context.packageName}")
             )
-        } else {
-            Intent(Settings.ACTION_SETTINGS)
-        }.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Standard MIUI / Xiaomi hidden permission editor fallback
+            candidates += Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+            }
+            candidates += Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                component = ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+            }
         }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrElse {
-            openAppDetailsSettings(context)
+        candidates += Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
         }
+
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val resolved = runCatching {
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (resolved) return true
+        }
+        return false
     }
 
     fun openAppDetailsSettings(context: Context): Boolean {
@@ -65,8 +90,11 @@ object PermissionHelper {
         }
     }
 
+    fun primaryOverlayAdbCommand(packageName: String): String =
+        "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow"
+
     fun adbCommandsForPackage(packageName: String): List<Pair<String, String>> = listOf(
-        "Cấp quyền hiển thị nổi (Overlay)" to "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow",
+        "Cấp quyền hiển thị nổi (Overlay)" to primaryOverlayAdbCommand(packageName),
         "Tắt giới hạn pin nền" to "adb shell dumpsys deviceidle whitelist +$packageName",
         "Cho phép chạy nền MIUI" to "adb shell appops set $packageName RUN_IN_BACKGROUND allow",
         "Cho phép mọi tác vụ nền" to "adb shell appops set $packageName RUN_ANY_IN_BACKGROUND allow"

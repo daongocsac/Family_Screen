@@ -13,6 +13,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import coil.ImageLoader
 import coil.request.ImageRequest
@@ -58,7 +59,11 @@ class OverlayManager(
 
     fun enqueue(message: FamilyMessage, options: OverlayDisplayOptions) {
         if (!PermissionHelper.canDrawOverlays(context)) {
-            logger.warn(tag, "Không thể hiện overlay: thiếu quyền SYSTEM_ALERT_WINDOW")
+            logger.warn(tag, "Không thể hiện overlay: thiếu quyền SYSTEM_ALERT_WINDOW — dùng Toast dự phòng")
+            mainHandler.post {
+                val preview = "${message.senderName}: ${message.body}".take(160)
+                runCatching { Toast.makeText(context, preview, Toast.LENGTH_LONG).show() }
+            }
             return
         }
         mainHandler.post {

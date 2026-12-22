@@ -2,6 +2,7 @@ services:
   - type: web
     name: family-screen
     runtime: docker
+    plan: free
     dockerfilePath: ./cloud/Dockerfile
     dockerContext: .
     healthCheckPath: /api/health

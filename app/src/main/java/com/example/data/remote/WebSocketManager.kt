@@ -93,24 +93,30 @@ class WebSocketManager(
     }
 
     fun connect(url: String, token: String = "") {
-        val trimmed = ServerUrlNormalizer.toWsBaseUrl(url)
-        if (trimmed.isEmpty()) {
+        val wsBase = ServerUrlNormalizer.toWsBaseUrl(url)
+        if (wsBase.isEmpty()) {
             _lastError.value = "Chưa nhập địa chỉ máy chủ."
             _connectionState.value = ConnectionState.DISCONNECTED
             shouldStayConnected = false
             return
         }
-        if (!trimmed.startsWith("ws://", ignoreCase = true) &&
-            !trimmed.startsWith("wss://", ignoreCase = true)
+        if (!wsBase.startsWith("ws://", ignoreCase = true) &&
+            !wsBase.startsWith("wss://", ignoreCase = true)
         ) {
             _lastError.value = "Địa chỉ máy chủ chưa đúng."
             _connectionState.value = ConnectionState.ERROR
-            logger.warn(tag, "URL không hợp lệ: $trimmed")
+            logger.warn(tag, "URL không hợp lệ: $wsBase")
             return
         }
 
-        targetUrl = trimmed
-        authToken = token.trim()
+        val cleanToken = token.trim()
+        targetUrl = if (cleanToken.isNotEmpty() && !wsBase.contains("token=")) {
+            val sep = if (wsBase.contains("?")) "&" else "?"
+            "$wsBase${sep}token=${java.net.URLEncoder.encode(cleanToken, "UTF-8")}"
+        } else {
+            wsBase
+        }
+        authToken = cleanToken
         shouldStayConnected = true
         _reconnectAttempt.value = 0
         reconnectJob?.cancel()
@@ -185,21 +191,22 @@ class WebSocketManager(
         activeSocket = client.newWebSocket(requestBuilder.build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== activeSocket) return
-                _connectionState.value = ConnectionState.CONNECTED
                 _reconnectAttempt.value = 0
                 _lastError.value = null
-                logger.info(tag, "Kết nối WebSocket thành công (HTTP ${response.code})")
-                scope.launch {
-                    val sinceSeq = sinceSeqProvider()
-                    val syncPayload = adapter.toJson(
-                        WsEnvelopeDto(
-                            type = "SYNC_REQUEST",
-                            sinceSeq = sinceSeq,
-                            ts = System.currentTimeMillis()
+                logger.info(tag, "Mở kênh WebSocket thành công (HTTP ${response.code}), chờ máy chủ xác nhận…")
+                if (authToken.isNotEmpty()) {
+                    scope.launch {
+                        val sinceSeq = sinceSeqProvider()
+                        val syncPayload = adapter.toJson(
+                            WsEnvelopeDto(
+                                type = "SYNC_REQUEST",
+                                sinceSeq = sinceSeq,
+                                ts = System.currentTimeMillis()
+                            )
                         )
-                    )
-                    webSocket.send(syncPayload)
-                    logger.info(tag, "Gửi SYNC_REQUEST từ seq=$sinceSeq")
+                        webSocket.send(syncPayload)
+                        logger.info(tag, "Gửi SYNC_REQUEST từ seq=$sinceSeq")
+                    }
                 }
             }
 
@@ -216,6 +223,12 @@ class WebSocketManager(
                 if (webSocket !== activeSocket) return
                 logger.warn(tag, "WebSocket đã đóng ($code): ${reason.ifBlank { "không có lý do" }}")
                 activeSocket = null
+                if (code == 4001) {
+                    shouldStayConnected = false
+                    _connectionState.value = ConnectionState.ERROR
+                    _lastError.value = "Mã kết nối đã cũ hoặc máy chủ vừa khởi động lại. Hãy bấm Lấy mã 6 số để kết nối lại."
+                    return
+                }
                 if (shouldStayConnected) {
                     scheduleReconnect()
                 } else {
@@ -262,7 +275,13 @@ class WebSocketManager(
             "PONG" -> {
                 logger.info(tag, "Nhận PONG từ máy chủ")
             }
+            "PAIR_WAITING" -> {
+                _connectionState.value = ConnectionState.CONNECTING
+                logger.info(tag, "Đang chờ điện thoại nhập mã 6 số…")
+            }
             "AUTH_OK" -> {
+                _connectionState.value = ConnectionState.CONNECTED
+                _lastError.value = null
                 logger.info(tag, "Xác thực TV thành công (latestSeq=${parsed.latestSeq ?: 0})")
             }
             "PAIR_CONFIRMED" -> {

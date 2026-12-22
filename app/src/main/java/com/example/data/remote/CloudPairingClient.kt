@@ -1,5 +1,7 @@
 package com.example.data.remote
 
+import com.example.data.model.FamilyMessage
+import com.example.data.model.MessagePriority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
@@ -16,6 +18,12 @@ data class PairCreateResult(
     val pairUrl: String,
     val expiresAtMs: Long,
     val wsBaseUrl: String
+)
+
+data class PairPollResult(
+    val status: String,
+    val deviceId: String? = null,
+    val deviceToken: String? = null
 )
 
 object ServerUrlNormalizer {
@@ -95,6 +103,93 @@ class CloudPairingClient {
                     wsBaseUrl = wsBase
                 )
             }
+        }
+    }
+
+    suspend fun pollPairStatus(
+        rawServerUrl: String,
+        pairToken: String
+    ): Result<PairPollResult> = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        if (httpBase.isBlank() || pairToken.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Thiếu thông tin"))
+        }
+        runCatching {
+            val req = Request.Builder()
+                .url("$httpBase/api/pair/status?pairToken=${java.net.URLEncoder.encode(pairToken, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                val json = JSONObject(res.body?.string().orEmpty().ifBlank { "{}" })
+                PairPollResult(
+                    status = json.optString("status", "WAITING"),
+                    deviceId = json.optString("deviceId").takeIf { it.isNotBlank() },
+                    deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() }
+                )
+            }
+        }
+    }
+
+    suspend fun fetchMissedMessages(
+        rawServerUrl: String,
+        deviceToken: String,
+        sinceSeq: Long
+    ): Result<List<FamilyMessage>> = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        if (httpBase.isBlank() || deviceToken.isBlank()) {
+            return@withContext Result.success(emptyList())
+        }
+        runCatching {
+            val req = Request.Builder()
+                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("HTTP ${res.code}")
+                val json = JSONObject(res.body?.string().orEmpty().ifBlank { "{}" })
+                val arr = json.optJSONArray("messages") ?: return@use emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        val priority = if (obj.optString("priority").equals("IMPORTANT", true)) {
+                            MessagePriority.IMPORTANT
+                        } else {
+                            MessagePriority.NORMAL
+                        }
+                        add(
+                            FamilyMessage(
+                                id = obj.getString("id"),
+                                serverSeq = obj.optLong("seq", 0L),
+                                senderName = obj.optString("senderName").ifBlank { "Bố mẹ" },
+                                body = obj.optString("text").ifBlank { "Hình ảnh từ gia đình" },
+                                imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
+                                priority = priority,
+                                createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun sendMessageAck(
+        rawServerUrl: String,
+        deviceToken: String,
+        messageId: String,
+        state: String = "DISPLAYED"
+    ) = withContext(Dispatchers.IO) {
+        val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
+        if (httpBase.isBlank() || deviceToken.isBlank() || messageId.isBlank()) return@withContext
+        runCatching {
+            val payload = JSONObject().put("state", state).toString()
+            val req = Request.Builder()
+                .url("$httpBase/api/messages/$messageId/ack")
+                .addHeader("Authorization", "Bearer $deviceToken")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { _ -> }
         }
     }
 }

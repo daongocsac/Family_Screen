@@ -139,14 +139,21 @@ const upload = multer({
   }
 });
 
+function isDeviceOnline(deviceId) {
+  if ((tvSockets.get(deviceId)?.size || 0) > 0) return true;
+  const dev = getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
+  return Boolean(dev && Date.now() - (dev.lastSeenMs || 0) < 35_000);
+}
+
 // ---- Health ----
 app.get("/api/health", (_req, res) => {
   const state = getState();
-  const onlineTvs = Array.from(tvSockets.entries()).filter(([, s]) => s.size > 0).length;
+  const activeDevices = state.devices.filter((d) => !d.revoked);
+  const onlineTvs = activeDevices.filter((d) => isDeviceOnline(d.deviceId)).length;
   res.json({
     ok: true,
     onlineTvs,
-    totalDevices: state.devices.filter((d) => !d.revoked).length,
+    totalDevices: activeDevices.length,
     totalMessages: state.messages.length,
     ts: Date.now()
   });
@@ -254,9 +261,32 @@ app.post("/api/pair/claim", (req, res) => {
       deviceId: device.deviceId,
       deviceName: device.deviceName,
       deviceModel: device.deviceModel,
-      online: (tvSockets.get(device.deviceId)?.size || 0) > 0
+      online: isDeviceOnline(device.deviceId)
     }
   });
+});
+
+// HTTPS backup polling for TV pairing confirmation (in case WebSocket hiccups during pairing)
+app.get("/api/pair/status", (req, res) => {
+  const pairToken = String(req.query.pairToken || "").trim();
+  if (!pairToken) return res.status(400).json({ error: "Thiếu pairToken" });
+  const state = getState();
+  const session = state.pairSessions.find((p) => p.pairToken === pairToken);
+  if (!session) return res.status(404).json({ status: "EXPIRED" });
+  if (session.claimedBy) {
+    const device = state.devices.find((d) => d.deviceId === session.deviceId && !d.revoked);
+    if (device) {
+      return res.json({
+        status: "CONFIRMED",
+        deviceId: device.deviceId,
+        deviceToken: device.deviceToken
+      });
+    }
+  }
+  if (session.expiresAtMs < Date.now()) {
+    return res.json({ status: "EXPIRED" });
+  }
+  return res.json({ status: "WAITING" });
 });
 
 // ---- Media upload & signed download ----
@@ -377,8 +407,22 @@ app.post("/api/messages", (req, res) => {
       ...msg,
       imageUrl: msg.mediaId ? signMediaUrl(baseUrl, msg.mediaId, 900) : null
     },
-    tvOnline: pushedCount > 0
+    tvOnline: pushedCount > 0 || isDeviceOnline(sender.deviceId)
   });
+});
+
+app.post("/api/messages/:id/ack", (req, res) => {
+  const device = findDevice(extractBearer(req));
+  if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
+  device.lastSeenMs = Date.now();
+  const msg = getState().messages.find(
+    (m) => m.id === req.params.id && m.deviceId === device.deviceId
+  );
+  if (!msg) return res.status(404).json({ error: "Không tìm thấy tin nhắn." });
+  msg.status = String(req.body?.state || "DISPLAYED");
+  msg.displayedAtMs = Date.now();
+  saveState();
+  res.json({ ok: true });
 });
 
 app.post("/api/messages/:id/dismiss", (req, res) => {
@@ -390,7 +434,7 @@ app.post("/api/messages/:id/dismiss", (req, res) => {
   );
   if (!msg) return res.status(404).json({ error: "Không tìm thấy tin nhắn." });
   const sent = sendToTv(sender.deviceId, { type: "DISMISS", messageId: msg.id });
-  res.json({ ok: true, tvOnline: sent > 0 });
+  res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(sender.deviceId) });
 });
 
 app.get("/api/messages", (req, res) => {
@@ -399,21 +443,27 @@ app.get("/api/messages", (req, res) => {
   const device = findDevice(token);
   if (!sender && !device) return res.status(401).json({ error: "Chưa xác thực thiết bị." });
 
+  if (device) {
+    device.lastSeenMs = Date.now();
+    saveState();
+  }
+
   const deviceId = sender ? sender.deviceId : device.deviceId;
   const sinceSeq = Number(req.query.sinceSeq || 0);
   const baseUrl = baseUrlFromReq(req);
 
-  const items = getState()
-    .messages.filter((m) => m.deviceId === deviceId && m.seq > sinceSeq)
-    .slice(0, 100)
-    .map((m) => ({
-      ...m,
-      imageUrl: m.mediaId ? signMediaUrl(baseUrl, m.mediaId, 900) : null
-    }));
+  let items = getState().messages.filter((m) => m.deviceId === deviceId && m.seq > sinceSeq);
+  if (device && sinceSeq > 0) {
+    items = items.slice().sort((a, b) => a.seq - b.seq);
+  }
+  items = items.slice(0, 100).map((m) => ({
+    ...m,
+    imageUrl: m.mediaId ? signMediaUrl(baseUrl, m.mediaId, 900) : null
+  }));
 
   res.json({
     messages: items,
-    tvOnline: (tvSockets.get(deviceId)?.size || 0) > 0
+    tvOnline: isDeviceOnline(deviceId)
   });
 });
 
@@ -483,6 +533,10 @@ wss.on("connection", (ws, req) => {
       return;
     }
     pairingSockets.set(pairToken, ws);
+    ws.isAlive = true;
+    ws.on("pong", () => {
+      ws.isAlive = true;
+    });
     ws.on("close", () => {
       if (pairingSockets.get(pairToken) === ws) pairingSockets.delete(pairToken);
     });

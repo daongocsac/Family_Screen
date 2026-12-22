@@ -28,11 +28,15 @@ class FamilyScreenApp : Application() {
     lateinit var overlayManager: OverlayManager
         private set
 
+    lateinit var cloudClient: com.example.data.remote.CloudPairingClient
+        private set
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()
         database = AppDatabase.getInstance(this)
         settingsStore = SettingsStore(this)
+        cloudClient = com.example.data.remote.CloudPairingClient()
         imageLoader = ImageLoader.Builder(this)
             .crossfade(true)
             .build()
@@ -51,6 +55,8 @@ class FamilyScreenApp : Application() {
                     database.messageDao().markDisplayed(msg.id, System.currentTimeMillis())
                     if (!msg.isLocalTest) {
                         webSocketManager.sendAck(msg.id, "DISPLAYED")
+                        val s = settingsStore.getSnapshot()
+                        cloudClient.sendMessageAck(s.serverUrl, s.deviceToken, msg.id, "DISPLAYED")
                     }
                 }
             }

@@ -79,6 +79,7 @@ class FamilyScreenService : Service() {
         registerNetworkAndScreenHooks()
         observeWebSocketEvents()
         observeConnectionStatusNotification()
+        startHttpSyncLoop()
         app.logger.info(tag, "FamilyScreenService đã khởi động")
     }
 
@@ -121,8 +122,11 @@ class FamilyScreenService : Service() {
             else -> {
                 serviceScope.launch {
                     val settings = app.settingsStore.getSnapshot()
+                    val state = app.webSocketManager.connectionState.value
                     if (settings.serverUrl.isNotBlank() &&
-                        app.webSocketManager.connectionState.value == ConnectionState.DISCONNECTED
+                        settings.deviceToken.isNotBlank() &&
+                        state != ConnectionState.CONNECTED &&
+                        state != ConnectionState.CONNECTING
                     ) {
                         app.webSocketManager.connect(settings.serverUrl, settings.deviceToken)
                     }
@@ -154,6 +158,26 @@ class FamilyScreenService : Service() {
                         app.logger.info(tag, "Đã ghép nối thành công TV: ${event.deviceId}")
                         val settings = app.settingsStore.getSnapshot()
                         app.webSocketManager.connect(settings.serverUrl, event.deviceToken)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startHttpSyncLoop() {
+        serviceScope.launch {
+            while (true) {
+                delay(8_000L)
+                val settings = app.settingsStore.getSnapshot()
+                if (settings.serverUrl.isBlank() || settings.deviceToken.isBlank()) continue
+                val res = app.cloudClient.fetchMissedMessages(
+                    rawServerUrl = settings.serverUrl,
+                    deviceToken = settings.deviceToken,
+                    sinceSeq = settings.lastAckedSeq
+                )
+                res.onSuccess { list ->
+                    for (msg in list) {
+                        handleIncomingMessage(msg)
                     }
                 }
             }

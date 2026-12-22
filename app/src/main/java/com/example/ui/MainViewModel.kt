@@ -127,6 +127,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 FamilyScreenService.start(app, FamilyScreenService.ACTION_CONNECT_PAIRING) {
                     putExtra(FamilyScreenService.EXTRA_PAIR_TOKEN, pair.pairToken)
                 }
+                viewModelScope.launch {
+                    while (System.currentTimeMillis() < pair.expiresAtMs && _activePair.value?.pairToken == pair.pairToken) {
+                        kotlinx.coroutines.delay(3000L)
+                        val poll = pairingClient.pollPairStatus(rawServerUrl, pair.pairToken).getOrNull() ?: continue
+                        if (poll.status == "CONFIRMED" && !poll.deviceId.isNullOrBlank() && !poll.deviceToken.isNullOrBlank()) {
+                            app.settingsStore.updateDeviceCredentials(poll.deviceId, poll.deviceToken)
+                            _activePair.value = null
+                            FamilyScreenService.start(app, FamilyScreenService.ACTION_CONNECT_WS)
+                            break
+                        }
+                        if (poll.status == "EXPIRED") {
+                            _activePair.value = null
+                            break
+                        }
+                    }
+                }
             }.onFailure { err ->
                 _pairError.value = err.message ?: "Không lấy được mã ghép nối."
             }

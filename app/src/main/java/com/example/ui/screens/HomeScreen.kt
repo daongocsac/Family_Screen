@@ -232,7 +232,7 @@ fun HomeScreen(
                         text = if (connectionState == ConnectionState.CONNECTED && settings.deviceToken.isNotBlank()) {
                             "Tivi đã kết nối sẵn sàng nhận tin từ điện thoại."
                         } else {
-                            "Dán đường link từ Render (hoặc máy tính nhà), rồi bấm lấy mã 6 số."
+                            "Dán đường link Render riêng của gia đình bạn (tạo miễn phí theo hướng dẫn), rồi bấm lấy mã 6 số."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

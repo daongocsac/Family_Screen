@@ -45,7 +45,7 @@ data class DiagnosticLogEntry(
     val message: String
 )
 
-const val DEFAULT_SERVER_URL = "https://family-screen-wnyw.onrender.com"
+const val DEFAULT_SERVER_URL = ""
 
 data class AppSettings(
     val serverUrl: String = DEFAULT_SERVER_URL,

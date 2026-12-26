@@ -25,9 +25,14 @@
 - **Render (gói Free):** "bưu điện trung gian" giúp điện thoại gửi tin qua 4G tới TV đang dùng Wi-Fi ở nhà.
 - **Neon (PostgreSQL Free):** "cuốn sổ danh bạ vĩnh viễn" giúp Render nhớ mãi điện thoại nào đã kết nối với TV nào, cùng lịch sử tin nhắn và ảnh.
 
+> **⚠️ Quan trọng cho mỗi gia đình khi cài dùng:**
+> Ứng dụng **không gắn sẵn máy chủ chung**. Mỗi gia đình **cần tự đăng ký tài khoản Render và Neon miễn phí của riêng mình** rồi dán đường link Render đó vào ứng dụng trên TV.
+> - **Vì sao phải dùng riêng?** Cả Render và Neon đều miễn phí nhưng có **giới hạn dung lượng lưu trữ, băng thông và thời gian chạy mỗi tháng**. Nếu nhiều nhà dùng chung 1 máy chủ sẽ rất nhanh hết hạn mức, bị gián đoạn khi đang dùng, và dữ liệu tin nhắn/ảnh cũng nên để riêng tư cho từng nhà.
+> - **Chỉ mất khoảng 10 phút làm 1 lần duy nhất**, sau đó dùng hoàn toàn miễn phí, ổn định lâu dài và hoàn toàn riêng tư cho gia đình bạn.
+
 ---
 
-## Phần 1: Chuẩn bị kho lưu trữ vĩnh viễn (Neon) & máy chủ (Render) — *Chỉ làm 1 lần, 0 đồng*
+## Phần 1: Tự tạo kho lưu trữ (Neon) & máy chủ riêng (Render) cho gia đình bạn — *Chỉ làm 1 lần, 0 đồng*
 
 ### Bước 1: Tạo kho dữ liệu miễn phí tại Neon
 1. Truy cập **https://neon.tech** → đăng nhập miễn phí bằng Google hoặc GitHub.
@@ -106,7 +111,7 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
 
 ## Phần 3: Ghép nối & sử dụng hằng ngày
 
-1. **Trên TV:** mở **Family Screen** → nhập địa chỉ máy chủ Render của bạn (`https://<ten-dich-vu-cua-ban>.onrender.com`) → bấm **Lấy mã 6 số** (màn hình sẽ hiện mã 6 số kèm mã QR).
+1. **Trên TV:** mở **Family Screen** → dán **đường link máy chủ Render riêng của gia đình bạn** (`https://<ten-dich-vu-cua-ban>.onrender.com`, ô mặc định để trống) → bấm **Lấy mã 6 số** (màn hình sẽ hiện mã 6 số kèm mã QR).
 2. **Trên điện thoại bố mẹ:** quét mã QR (hoặc mở trực tiếp link Render bằng trình duyệt) → nhập tên người gửi + mã 6 số → bấm **Kết nối với tivi**. *(Có thể chọn "Thêm vào màn hình chính" để dùng như một app thật.)*
 3. **Gửi tin:** chọn người gửi (**Bố / Mẹ / Bố mẹ / Tự gõ tên**), gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật hoặc tích **Tự động tắt tivi sau khi hết thông báo** khi muốn hẹn tắt → bấm **Gửi lên tivi**.
 4. **Quản lý & kiểm tra nhanh:**

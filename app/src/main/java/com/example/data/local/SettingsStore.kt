@@ -25,6 +25,7 @@ class SettingsStore(private val context: Context) {
         val DEVICE_TOKEN = stringPreferencesKey("device_token")
         val DEVICE_NAME = stringPreferencesKey("device_name")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
+        val AUTO_HIDE_ON_BOOT_LAUNCH = booleanPreferencesKey("auto_hide_on_boot_launch")
         val OVERLAY_DURATION_SEC = intPreferencesKey("overlay_duration_sec")
         val OVERLAY_POSITION = stringPreferencesKey("overlay_position")
         val ALLOW_FOCUS_IMPORTANT = booleanPreferencesKey("allow_focus_important")
@@ -38,6 +39,7 @@ class SettingsStore(private val context: Context) {
             deviceToken = prefs[Keys.DEVICE_TOKEN] ?: "",
             deviceName = prefs[Keys.DEVICE_NAME] ?: "Xiaomi TV Phòng Khách",
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: true,
+            autoHideOnBootLaunch = prefs[Keys.AUTO_HIDE_ON_BOOT_LAUNCH] ?: true,
             overlayDurationSeconds = (prefs[Keys.OVERLAY_DURATION_SEC] ?: 30).coerceIn(5, 3600),
             overlayPosition = prefs[Keys.OVERLAY_POSITION]
                 ?.let { raw -> runCatching { OverlayPosition.valueOf(raw) }.getOrNull() }
@@ -74,6 +76,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun updateAutoStartOnBoot(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_START_ON_BOOT] = enabled }
+    }
+
+    suspend fun updateAutoHideOnBootLaunch(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_HIDE_ON_BOOT_LAUNCH] = enabled }
     }
 
     suspend fun updateOverlayDuration(seconds: Int) {

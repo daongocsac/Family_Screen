@@ -20,4 +20,8 @@
     <string name="overlay_image_cd">Hình ảnh từ bố mẹ</string>
     <string name="overlay_countdown_format">Tự tắt sau %1$ds</string>
     <string name="overlay_countdown_clock_format">Tự tắt sau %1$s</string>
+    <string name="overlay_watch_duration_format">Thời gian đã xem tivi lần này: %1$s</string>
+    <string name="overlay_turn_off_notice">Hết giờ thông báo, tivi sẽ tự dừng và tắt màn hình</string>
+    <string name="accessibility_service_label">Family Screen (Hỗ trợ tắt tivi)</string>
+    <string name="accessibility_service_desc">Chỉ dùng để về màn hình chính và đưa tivi vào chế độ ngủ khi bố mẹ tích chọn Tự động tắt tivi. Không đọc nội dung màn hình hay phím bấm.</string>
 </resources>

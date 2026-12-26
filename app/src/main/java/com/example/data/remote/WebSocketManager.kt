@@ -312,9 +312,10 @@ class WebSocketManager(
                         imageUrl = parsed.imageUrl?.takeIf { it.isNotBlank() },
                         priority = priority,
                         createdAtMs = parsed.ts ?: System.currentTimeMillis(),
-                        durationSeconds = parsed.durationSeconds?.coerceIn(5, 3600)
+                        durationSeconds = parsed.durationSeconds?.coerceIn(5, 3600),
+                        turnOffTvAfter = parsed.turnOffTvAfter == true
                     )
-                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq} dur=${message.durationSeconds ?: "default"}s")
+                    logger.info(tag, "Nhận MESSAGE_NEW id=${message.id} seq=${message.serverSeq} dur=${message.durationSeconds ?: "default"}s off=${message.turnOffTvAfter}")
                     _events.tryEmit(WsIncomingEvent.MessageReceived(message))
                 }
             }
@@ -338,7 +339,8 @@ class WebSocketManager(
                                 imageUrl = item.imageUrl?.takeIf { it.isNotBlank() },
                                 priority = priority,
                                 createdAtMs = item.createdAtMs ?: System.currentTimeMillis(),
-                                durationSeconds = item.durationSeconds?.coerceIn(5, 3600)
+                                durationSeconds = item.durationSeconds?.coerceIn(5, 3600),
+                                turnOffTvAfter = item.turnOffTvAfter == true
                             )
                         )
                     )

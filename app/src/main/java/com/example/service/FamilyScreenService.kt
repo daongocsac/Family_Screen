@@ -65,9 +65,15 @@ class FamilyScreenService : Service() {
 
     private val screenWakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_ON) {
-                app.logger.info(tag, "TV bật sáng màn hình — kiểm tra WebSocket")
-                app.webSocketManager.reconnectNowIfDesired("ScreenOn")
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    WatchSessionTracker.onScreenOff()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    WatchSessionTracker.onScreenOn()
+                    app.logger.info(tag, "TV bật sáng màn hình — kiểm tra WebSocket")
+                    app.webSocketManager.reconnectNowIfDesired("ScreenOn")
+                }
             }
         }
     }
@@ -242,7 +248,8 @@ class FamilyScreenService : Service() {
             options = OverlayDisplayOptions(
                 durationSeconds = effectiveDuration,
                 position = settings.overlayPosition,
-                allowFocusForImportant = false
+                allowFocusForImportant = false,
+                turnOffTvAfter = message.turnOffTvAfter
             )
         )
     }
@@ -348,7 +355,10 @@ class FamilyScreenService : Service() {
         }
         if (!screenReceiverRegistered) {
             runCatching {
-                val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     registerReceiver(screenWakeReceiver, filter, RECEIVER_NOT_EXPORTED)
                 } else {

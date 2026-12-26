@@ -90,13 +90,44 @@ object PermissionHelper {
         }
     }
 
+    fun isAccessibilityServiceEnabled(context: Context): Boolean {
+        if (TvPowerAccessibilityService.isConnected()) return true
+        val expectedComponent = ComponentName(context, TvPowerAccessibilityService::class.java)
+        val enabledServices = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
+        }.getOrNull().orEmpty()
+        return enabledServices.split(':').any { entry ->
+            entry.equals(expectedComponent.flattenToString(), ignoreCase = true) ||
+                entry.equals(expectedComponent.flattenToShortString(), ignoreCase = true)
+        }
+    }
+
+    fun openAccessibilitySettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrElse {
+            openAppDetailsSettings(context)
+        }
+    }
+
     fun primaryOverlayAdbCommand(packageName: String): String =
         "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow"
+
+    fun accessibilityAdbCommand(packageName: String): String =
+        "settings put secure enabled_accessibility_services $packageName/com.example.service.TvPowerAccessibilityService"
 
     fun adbCommandsForPackage(packageName: String): List<Pair<String, String>> = listOf(
         "Cấp quyền hiển thị nổi (Overlay)" to primaryOverlayAdbCommand(packageName),
         "Tắt giới hạn pin nền" to "adb shell dumpsys deviceidle whitelist +$packageName",
         "Cho phép chạy nền MIUI" to "adb shell appops set $packageName RUN_IN_BACKGROUND allow",
-        "Cho phép mọi tác vụ nền" to "adb shell appops set $packageName RUN_ANY_IN_BACKGROUND allow"
+        "Cho phép mọi tác vụ nền" to "adb shell appops set $packageName RUN_ANY_IN_BACKGROUND allow",
+        "Bật quyền tắt TV tự động (Trợ năng)" to "adb shell ${accessibilityAdbCommand(packageName)}"
     )
 }

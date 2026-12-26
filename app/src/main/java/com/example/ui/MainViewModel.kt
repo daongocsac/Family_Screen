@@ -31,6 +31,7 @@ enum class AppDestination(val labelVi: String) {
 data class SystemStatusUi(
     val canDrawOverlays: Boolean = false,
     val ignoringBatteryOpt: Boolean = false,
+    val accessibilityEnabled: Boolean = false,
     val deviceModel: String = Build.MODEL,
     val manufacturer: String = Build.MANUFACTURER,
     val androidVersion: String = Build.VERSION.RELEASE,
@@ -97,6 +98,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun readSystemStatus(): SystemStatusUi = SystemStatusUi(
         canDrawOverlays = PermissionHelper.canDrawOverlays(app),
         ignoringBatteryOpt = PermissionHelper.isIgnoringBatteryOptimizations(app),
+        accessibilityEnabled = PermissionHelper.isAccessibilityServiceEnabled(app),
         deviceModel = Build.MODEL ?: "Android TV",
         manufacturer = Build.MANUFACTURER ?: "Unknown",
         androidVersion = Build.VERSION.RELEASE ?: "?",
@@ -191,6 +193,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateAutoStartOnBoot(enabled: Boolean) {
         viewModelScope.launch { app.settingsStore.updateAutoStartOnBoot(enabled) }
+    }
+
+    fun updateAutoHideOnBootLaunch(enabled: Boolean) {
+        viewModelScope.launch { app.settingsStore.updateAutoHideOnBootLaunch(enabled) }
     }
 
     fun updateOverlayDuration(seconds: Int) {

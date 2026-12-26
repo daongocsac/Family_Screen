@@ -31,6 +31,9 @@ class FamilyScreenApp : Application() {
     lateinit var cloudClient: com.example.data.remote.CloudPairingClient
         private set
 
+    @Volatile
+    var bootAutoHideConsumed: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()

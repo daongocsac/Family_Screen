@@ -169,7 +169,8 @@ class CloudPairingClient {
                                 imageUrl = obj.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
                                 priority = priority,
                                 createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
-                                durationSeconds = duration
+                                durationSeconds = duration,
+                                turnOffTvAfter = obj.optBoolean("turnOffTvAfter", false)
                             )
                         )
                     }

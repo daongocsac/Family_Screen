@@ -87,6 +87,7 @@ fun SettingsScreen(
     onConnectWs: (String) -> Unit,
     onDisconnectWs: () -> Unit,
     onToggleAutoStart: (Boolean) -> Unit,
+    onToggleAutoHideOnBoot: (Boolean) -> Unit,
     onChangeDuration: (Int) -> Unit,
     onChangePosition: (OverlayPosition) -> Unit,
     onToggleFocusImportant: (Boolean) -> Unit,
@@ -179,6 +180,70 @@ fun SettingsScreen(
                         onCheckedChange = onToggleAutoStart,
                         modifier = Modifier.testTag("settings_autostart_switch")
                     )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tự ẩn về màn hình chính khi mới bật TV", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Chạy ngầm khi Clean TV tự mở app lúc khởi động; bấm mở lại lần nữa sẽ vào cài đặt bình thường.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.autoHideOnBootLaunch,
+                        onCheckedChange = onToggleAutoHideOnBoot,
+                        modifier = Modifier.testTag("settings_autohide_boot_switch")
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (systemStatus.accessibilityEnabled) {
+                            "Quyền tắt tivi tự động (Trợ năng): Đã bật"
+                        } else {
+                            "Quyền tắt tivi tự động (Trợ năng): Chưa bật"
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (systemStatus.accessibilityEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Text(
+                        text = "Chỉ dùng khi bố mẹ tích chọn Tự động tắt tivi trên điện thoại (về màn hình chính để dừng YouTube/FPT và tắt màn hình nếu TV hỗ trợ).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val opened = PermissionHelper.openAccessibilitySettings(context)
+                            if (!opened) {
+                                Toast.makeText(
+                                    context,
+                                    "TV không mở được mục Trợ năng — xem lệnh Bugjaeger ở phần Hỗ trợ kỹ thuật bên dưới.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_accessibility_button")
+                    ) {
+                        Text(
+                            if (systemStatus.accessibilityEnabled) {
+                                "Xem lại mục Trợ năng"
+                            } else {
+                                "Mở cài đặt Trợ năng"
+                            }
+                        )
+                    }
                 }
             }
         }

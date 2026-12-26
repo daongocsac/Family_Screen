@@ -17,7 +17,8 @@ data class MessageEntity(
     val createdAtMs: Long,
     val displayedAtMs: Long?,
     val isLocalTest: Boolean,
-    val durationSeconds: Int = 30
+    val durationSeconds: Int = 30,
+    val turnOffTvAfter: Boolean = false
 ) {
     fun toDomain(): FamilyMessage = FamilyMessage(
         id = id,
@@ -30,7 +31,8 @@ data class MessageEntity(
         createdAtMs = createdAtMs,
         displayedAtMs = displayedAtMs,
         isLocalTest = isLocalTest,
-        durationSeconds = durationSeconds
+        durationSeconds = durationSeconds,
+        turnOffTvAfter = turnOffTvAfter
     )
 
     companion object {
@@ -45,7 +47,8 @@ data class MessageEntity(
             createdAtMs = msg.createdAtMs,
             displayedAtMs = msg.displayedAtMs,
             isLocalTest = msg.isLocalTest,
-            durationSeconds = msg.durationSeconds ?: 30
+            durationSeconds = msg.durationSeconds ?: 30,
+            turnOffTvAfter = msg.turnOffTvAfter
         )
     }
 }

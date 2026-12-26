@@ -19,6 +19,8 @@
     photoSizeLabel: document.getElementById("photo-size-label"),
     removePhotoBtn: document.getElementById("remove-photo-btn"),
     importantCheckbox: document.getElementById("important-checkbox"),
+    turnOffCheckbox: document.getElementById("turn-off-checkbox"),
+    customSenderInput: document.getElementById("custom-sender-input"),
     sendBtn: document.getElementById("send-btn"),
     composeStatus: document.getElementById("compose-status"),
     refreshHistoryBtn: document.getElementById("refresh-history-btn"),
@@ -26,11 +28,36 @@
   };
 
   const DURATION_KEY = "family_screen_duration_v1";
+  const SENDER_CHOICE_KEY = "family_screen_sender_choice_v1";
+  const SENDER_CUSTOM_KEY = "family_screen_sender_custom_v1";
   let session = loadSession();
   let selectedDuration = loadDuration();
+  let selectedSenderChoice = localStorage.getItem(SENDER_CHOICE_KEY) || "Bố mẹ";
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
+
+  function applySenderChoice(choice) {
+    selectedSenderChoice = choice;
+    localStorage.setItem(SENDER_CHOICE_KEY, choice);
+    document.querySelectorAll("[data-sender]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-sender") === choice);
+    });
+    const isCustom = choice === "__custom__";
+    el.customSenderInput.classList.toggle("hidden", !isCustom);
+    if (isCustom && !el.customSenderInput.value) {
+      el.customSenderInput.value = localStorage.getItem(SENDER_CUSTOM_KEY) || "";
+    }
+  }
+
+  function resolveSenderName() {
+    if (selectedSenderChoice === "__custom__") {
+      const custom = el.customSenderInput.value.trim();
+      localStorage.setItem(SENDER_CUSTOM_KEY, custom);
+      return custom || session?.senderName || "Bố mẹ";
+    }
+    return selectedSenderChoice || session?.senderName || "Bố mẹ";
+  }
 
   function loadDuration() {
     const saved = Number(localStorage.getItem(DURATION_KEY) || 30);
@@ -216,24 +243,31 @@
         const uploaded = await apiFetch("/api/media", { method: "POST", body: form });
         mediaId = uploaded.mediaId;
       }
+      const chosenSenderName = resolveSenderName();
+      const willTurnOff = Boolean(el.turnOffCheckbox.checked);
       const res = await apiFetch("/api/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clientMsgId: makeClientMsgId(),
+          senderName: chosenSenderName,
           text,
           mediaId,
           priority: el.importantCheckbox.checked ? "IMPORTANT" : "NORMAL",
-          durationSeconds: selectedDuration
+          durationSeconds: selectedDuration,
+          turnOffTvAfter: willTurnOff
         })
       });
       el.messageInput.value = "";
       el.importantCheckbox.checked = false;
+      el.turnOffCheckbox.checked = false;
       clearSelectedPhoto();
       updateTvPill(Boolean(res.tvOnline));
       setStatus(
         res.tvOnline
-          ? "Đã gửi! Tin nhắn đang hiện trên tivi."
+          ? (willTurnOff
+              ? "Đã gửi! Hết giờ thông báo TV sẽ tự dừng & tắt."
+              : "Đã gửi! Tin nhắn đang hiện trên tivi.")
           : "Đã lưu! Tin sẽ tự hiện ngay khi tivi bật lại."
       );
       fetchHistory();
@@ -287,7 +321,8 @@
         const meta = document.createElement("div");
         meta.className = "history-meta";
         const time = document.createElement("span");
-        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)} • ${formatDurationLabel(msg.durationSeconds)}`;
+        const offNote = msg.turnOffTvAfter ? " • Tắt TV" : "";
+        time.textContent = `${msg.senderName} • ${formatTime(msg.createdAtMs)} • ${formatDurationLabel(msg.durationSeconds)}${offNote}`;
         const badge = document.createElement("span");
         badge.className = `pill ${st.cls}`;
         badge.textContent = st.label;
@@ -347,7 +382,18 @@
       setDuration(Number(btn.getAttribute("data-duration") || 30));
     });
   });
+  document.querySelectorAll("[data-sender]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const choice = btn.getAttribute("data-sender") || "Bố mẹ";
+      applySenderChoice(choice);
+      if (choice === "__custom__") el.customSenderInput.focus();
+    });
+  });
+  el.customSenderInput.addEventListener("input", () => {
+    localStorage.setItem(SENDER_CUSTOM_KEY, el.customSenderInput.value.trim());
+  });
   setDuration(selectedDuration);
+  applySenderChoice(selectedSenderChoice);
 
   // Pre-fill 6-digit PIN if opened from QR link (?code=123456)
   const params = new URLSearchParams(window.location.search);

@@ -113,6 +113,7 @@ function toWireMessage(msg, baseUrl) {
     imageUrl: msg.mediaId ? signMediaUrl(baseUrl, msg.mediaId, 900) : null,
     priority: msg.priority,
     durationSeconds: clampDurationSeconds(msg.durationSeconds),
+    turnOffTvAfter: Boolean(msg.turnOffTvAfter),
     ts: msg.createdAtMs
   };
 }
@@ -372,6 +373,9 @@ app.post("/api/messages", (req, res) => {
   const mediaId = req.body?.mediaId ? String(req.body.mediaId) : null;
   const priority = req.body?.priority === "IMPORTANT" ? "IMPORTANT" : "NORMAL";
   const durationSeconds = clampDurationSeconds(req.body?.durationSeconds);
+  const turnOffTvAfter = Boolean(req.body?.turnOffTvAfter);
+  const customSenderName = String(req.body?.senderName || "").trim().slice(0, 40);
+  const effectiveSenderName = customSenderName || sender.senderName;
 
   if (!text && !mediaId) {
     return res.status(400).json({ error: "Hãy nhập tin nhắn hoặc chọn ảnh trước khi gửi." });
@@ -399,12 +403,13 @@ app.post("/api/messages", (req, res) => {
     seq: state.lastSeq,
     deviceId: sender.deviceId,
     senderId: sender.senderId,
-    senderName: sender.senderName,
+    senderName: effectiveSenderName,
     clientMsgId,
     text: text || "Hình ảnh từ gia đình",
     mediaId,
     priority,
     durationSeconds,
+    turnOffTvAfter,
     status: "QUEUED",
     createdAtMs: Date.now(),
     displayedAtMs: null
@@ -423,7 +428,7 @@ app.post("/api/messages", (req, res) => {
   }
   addAudit(
     "MESSAGE_NEW",
-    `${sender.senderName} gửi tin #${msg.seq} (${durationSeconds}s, ${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
+    `${effectiveSenderName} gửi tin #${msg.seq} (${durationSeconds}s${turnOffTvAfter ? ", tắt TV" : ""}, ${pushedCount > 0 ? "TV online" : "chờ TV mở lại"})`
   );
 
   res.status(201).json({
@@ -483,6 +488,7 @@ app.get("/api/messages", (req, res) => {
   items = items.slice(0, 100).map((m) => ({
     ...m,
     durationSeconds: clampDurationSeconds(m.durationSeconds),
+    turnOffTvAfter: Boolean(m.turnOffTvAfter),
     imageUrl: m.mediaId ? signMediaUrl(baseUrl, m.mediaId, 900) : null
   }));
 
@@ -618,6 +624,7 @@ wss.on("connection", (ws, req) => {
           imageUrl: m.mediaId ? signMediaUrl(reqBaseUrl, m.mediaId, 900) : null,
           priority: m.priority,
           durationSeconds: clampDurationSeconds(m.durationSeconds),
+          turnOffTvAfter: Boolean(m.turnOffTvAfter),
           createdAtMs: m.createdAtMs
         }));
       ws.send(JSON.stringify({ type: "SYNC_RESPONSE", messages: missed }));

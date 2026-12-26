@@ -1,9 +1,11 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -11,6 +13,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.service.FamilyScreenService
+import com.example.service.ServiceWatchdogReceiver
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -59,24 +65,64 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            runCatching {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val app = application as FamilyScreenApp
+        lifecycleScope.launch {
+            val saved = app.settingsStore.getSnapshot()
+            val isPaired = saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()
+            val withinBootWindow = SystemClock.elapsedRealtime() < BOOT_AUTO_HIDE_WINDOW_MS
+            if (saved.autoHideOnBootLaunch && isPaired && withinBootWindow && !app.bootAutoHideConsumed) {
+                app.bootAutoHideConsumed = true
+                ServiceWatchdogReceiver.schedule(applicationContext, 15_000L)
+                runCatching {
+                    FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_START_OR_SYNC)
+                }
+                app.logger.info("FS_BOOT", "Tự thu gọn về màn hình chính sau khi khởi động TV")
+                returnToHomeSilently()
+                return@launch
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                runCatching {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            setContent {
+                FamilyScreenTheme {
+                    FamilyScreenRoot(viewModel = viewModel)
+                }
             }
         }
-        setContent {
-            FamilyScreenTheme {
-                FamilyScreenRoot(viewModel = viewModel)
+    }
+
+    private fun returnToHomeSilently() {
+        val moved = moveTaskToBack(true)
+        if (!moved) {
+            runCatching {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(homeIntent)
             }
+        }
+        finish()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshSystemStatus()
+    }
+
+    companion object {
+        private const val BOOT_AUTO_HIDE_WINDOW_MS = 180_000L
     }
 }
 
@@ -155,6 +201,7 @@ private fun FamilyScreenRoot(viewModel: MainViewModel) {
                     onConnectWs = { viewModel.connectWebSocket(it) },
                     onDisconnectWs = { viewModel.disconnectWebSocket() },
                     onToggleAutoStart = { viewModel.updateAutoStartOnBoot(it) },
+                    onToggleAutoHideOnBoot = { viewModel.updateAutoHideOnBootLaunch(it) },
                     onChangeDuration = { viewModel.updateOverlayDuration(it) },
                     onChangePosition = { viewModel.updateOverlayPosition(it) },
                     onToggleFocusImportant = { viewModel.updateAllowFocusForImportant(it) },

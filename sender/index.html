@@ -60,6 +60,23 @@
           <button id="unpair-btn" class="btn-link" type="button">Đổi tivi</button>
         </div>
 
+        <div class="field">
+          <span>Người gửi</span>
+          <div class="sender-list" role="group" aria-label="Chọn người gửi">
+            <button class="chip sender-chip" type="button" data-sender="Bố">Bố</button>
+            <button class="chip sender-chip" type="button" data-sender="Mẹ">Mẹ</button>
+            <button class="chip sender-chip active" type="button" data-sender="Bố mẹ">Bố mẹ</button>
+            <button class="chip sender-chip" type="button" data-sender="__custom__">Tự gõ tên</button>
+          </div>
+          <input
+            id="custom-sender-input"
+            type="text"
+            maxlength="40"
+            placeholder="Ví dụ: Ông, Bà, Anh Hai..."
+            class="hidden"
+          />
+        </div>
+
         <div class="quick-list" aria-label="Câu nhắc nhanh">
           <button class="chip" type="button" data-quick="Con ra ăn cơm nhé!">Ra ăn cơm</button>
           <button class="chip" type="button" data-quick="Nghỉ xem tivi để làm bài tập nhé con.">Làm bài tập</button>
@@ -110,6 +127,14 @@
         <label class="switch-row">
           <span>Đánh dấu <strong>Quan trọng</strong> (viền vàng nổi bật trên TV)</span>
           <input id="important-checkbox" type="checkbox" />
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>Tự động tắt tivi</strong> sau khi hết thông báo
+            <small class="switch-hint">Hết giờ sẽ tự dừng YouTube/FPT và tắt màn hình nếu TV hỗ trợ.</small>
+          </span>
+          <input id="turn-off-checkbox" type="checkbox" />
         </label>
 
         <button id="send-btn" class="btn btn-primary btn-block" type="button">

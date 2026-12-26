@@ -79,6 +79,7 @@ data class WsEnvelopeDto(
     val messages: List<WsMessageItemDto>? = null,
     val durationSeconds: Int? = null,
     val turnOffTvAfter: Boolean? = null,
+    val sessionStartedAtMs: Long? = null,
     val ts: Long? = null
 )
 

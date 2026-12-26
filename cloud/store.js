@@ -234,6 +234,42 @@ function cleanupExpired(retentionDays = 14) {
   if (changed) saveState();
 }
 
+function deleteMediaItems(mediaIds, deviceId) {
+  const uniqueIds = Array.from(new Set((mediaIds || []).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const referenced = new Set(
+    state.messages.filter((m) => m.mediaId).map((m) => m.mediaId)
+  );
+  const toDelete = new Set(uniqueIds.filter((id) => !referenced.has(id)));
+  if (toDelete.size === 0) return;
+
+  const remaining = [];
+  const deletedPgIds = [];
+  for (const item of state.media) {
+    if (toDelete.has(item.mediaId) && item.deviceId === deviceId) {
+      if (!pool && item.filename) {
+        const fp = path.join(UPLOADS_DIR, item.filename);
+        if (fs.existsSync(fp)) {
+          try { fs.unlinkSync(fp); } catch (_) {}
+        }
+      }
+      deletedPgIds.push(item.mediaId);
+    } else {
+      remaining.push(item);
+    }
+  }
+  state.media = remaining;
+  if (pool && deletedPgIds.length > 0) {
+    pool
+      .query("DELETE FROM family_media WHERE media_id = ANY($1::text[]) AND device_id = $2", [
+        deletedPgIds,
+        deviceId
+      ])
+      .catch((err) => console.error("[DB] Lỗi xóa ảnh đính kèm:", err.message));
+  }
+}
+
 module.exports = {
   UPLOADS_DIR,
   initStore,
@@ -243,6 +279,7 @@ module.exports = {
   saveStateNow,
   saveMediaBinary,
   readMediaBinary,
+  deleteMediaItems,
   addAudit,
   randomToken,
   generatePinCode,

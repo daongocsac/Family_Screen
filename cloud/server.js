@@ -14,6 +14,7 @@ const {
   saveStateNow,
   saveMediaBinary,
   readMediaBinary,
+  deleteMediaItems,
   addAudit,
   randomToken,
   generatePinCode,
@@ -156,6 +157,26 @@ function isDeviceOnline(deviceId) {
   if ((tvSockets.get(deviceId)?.size || 0) > 0) return true;
   const dev = getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
   return Boolean(dev && Date.now() - (dev.lastSeenMs || 0) < 35_000);
+}
+
+function recordDeviceSessionStart(device, rawMs) {
+  if (!device) return false;
+  const ms = Number(rawMs);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000 || ms > Date.now() + 5 * 60_000) {
+    return false;
+  }
+  const prev = Number(device.sessionStartedAtMs || 0);
+  if (!prev || Math.abs(ms - prev) > 5_000) {
+    device.sessionStartedAtMs = Math.round(ms);
+    return true;
+  }
+  return false;
+}
+
+function getDeviceSessionStartedAtMs(deviceId) {
+  const dev = getState().devices.find((d) => d.deviceId === deviceId && !d.revoked);
+  const ms = Number(dev?.sessionStartedAtMs || 0);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
 // ---- Health ----
@@ -436,7 +457,8 @@ app.post("/api/messages", (req, res) => {
       ...msg,
       imageUrl: msg.mediaId ? signMediaUrl(baseUrl, msg.mediaId, 900) : null
     },
-    tvOnline: pushedCount > 0 || isDeviceOnline(sender.deviceId)
+    tvOnline: pushedCount > 0 || isDeviceOnline(sender.deviceId),
+    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(sender.deviceId)
   });
 });
 
@@ -466,6 +488,50 @@ app.post("/api/messages/:id/dismiss", (req, res) => {
   res.json({ ok: true, tvOnline: sent > 0 || isDeviceOnline(sender.deviceId) });
 });
 
+app.delete("/api/messages/:id", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+
+  const state = getState();
+  const idx = state.messages.findIndex(
+    (m) => m.id === req.params.id && m.deviceId === sender.deviceId
+  );
+  if (idx === -1) return res.status(404).json({ error: "Không tìm thấy tin nhắn để xóa." });
+
+  const [removed] = state.messages.splice(idx, 1);
+  if (removed.mediaId) {
+    deleteMediaItems([removed.mediaId], sender.deviceId);
+  }
+  saveStateNow();
+  addAudit("MESSAGE_DELETE", `${sender.senderName} đã xóa tin #${removed.seq}`);
+  res.json({ ok: true, deletedId: removed.id });
+});
+
+app.delete("/api/messages", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+
+  const state = getState();
+  const removedMediaIds = [];
+  const keep = [];
+  let deletedCount = 0;
+  for (const m of state.messages) {
+    if (m.deviceId === sender.deviceId) {
+      deletedCount += 1;
+      if (m.mediaId) removedMediaIds.push(m.mediaId);
+    } else {
+      keep.push(m);
+    }
+  }
+  state.messages = keep;
+  if (removedMediaIds.length > 0) {
+    deleteMediaItems(removedMediaIds, sender.deviceId);
+  }
+  saveStateNow();
+  addAudit("MESSAGE_CLEAR_ALL", `${sender.senderName} đã xóa toàn bộ ${deletedCount} tin đã gửi`);
+  res.json({ ok: true, deletedCount });
+});
+
 app.get("/api/messages", (req, res) => {
   const token = extractBearer(req);
   const sender = findSender(token);
@@ -474,6 +540,7 @@ app.get("/api/messages", (req, res) => {
 
   if (device) {
     device.lastSeenMs = Date.now();
+    recordDeviceSessionStart(device, req.query.sessionStartedAtMs);
     saveState();
   }
 
@@ -494,7 +561,8 @@ app.get("/api/messages", (req, res) => {
 
   res.json({
     messages: items,
-    tvOnline: isDeviceOnline(deviceId)
+    tvOnline: isDeviceOnline(deviceId),
+    tvSessionStartedAtMs: getDeviceSessionStartedAtMs(deviceId)
   });
 });
 
@@ -605,6 +673,10 @@ wss.on("connection", (ws, req) => {
       return;
     }
     const type = String(data.type || "").toUpperCase();
+    if (recordDeviceSessionStart(device, data.sessionStartedAtMs)) {
+      device.lastSeenMs = Date.now();
+      saveState();
+    }
     if (type === "PING") {
       ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
       return;

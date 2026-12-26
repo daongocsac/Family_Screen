@@ -109,9 +109,9 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Nhận tin nhắn từ bố mẹ ngay trên ${settings.deviceName}, không cần thoát YouTube.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = context.getString(com.example.R.string.app_slogan),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }

@@ -1,18 +1,26 @@
-# Family Screen — Gửi tin nhắn & ảnh từ điện thoại hiện đè lên Android TV (kể cả TV Xiaomi nội địa)
+# Family Screen — Nhận tin nhắn từ điện thoại khi đang xem Ti vi
 
-**Family Screen** là ứng dụng giúp bố mẹ gửi lời nhắc, tin nhắn hoặc ảnh chụp (bài tập, lịch học, lời dặn…) từ **điện thoại qua 4G/Wi-Fi ở bất kỳ đâu** và hiển thị **toàn màn hình ngay trên TV ở nhà** — kể cả khi con đang xem **YouTube, FPT Play** hay các ứng dụng giải trí khác.
+> **“Nhận tin nhắn từ điện thoại khi đang xem Ti vi”**
+
+**Family Screen** là giải pháp nhắn tin gia đình miễn phí, giúp bố mẹ gửi lời nhắc, dặn dò hoặc hình ảnh (bài tập, lịch học, giờ đi ngủ…) từ **điện thoại qua 4G/Wi-Fi ở bất kỳ đâu** và hiển thị **toàn màn hình ngay trên TV ở nhà** — ngay cả khi con đang xem **YouTube, FPT Play** hay các ứng dụng giải trí khác.
+
+Ứng dụng ra đời để giải quyết nhu cầu rất đời thường của nhiều gia đình: không cần gọi điện làm gián đoạn, không phải ra tận phòng khách nhắc nhở, con vẫn nhìn thấy lời nhắn rõ ràng trên màn hình TV — và bố mẹ còn biết được **con đã xem TV bao lâu** trong lần mở này, thậm chí có thể **hẹn tự động tắt TV** sau khi hết thông báo.
 
 ## Điểm nổi bật
-- **Không phụ thuộc Google Play (CH Play) hay Firebase:** chạy tốt trên mọi dòng Android TV, Google TV, Android Box và đặc biệt là **TV Xiaomi bản nội địa Trung Quốc** (ví dụ `MiTV-MTEQ0`, Android 10).
-- **Hiển thị toàn màn hình rõ ràng:** chữ lớn dễ đọc từ xa, ảnh phóng to căn giữa, tự nổi bật viền vàng khi đánh dấu **Quan trọng**.
+- **Không phụ thuộc Google Play (CH Play) hay Firebase:** chạy mượt trên mọi dòng Android TV, Google TV, Android Box và đặc biệt là **TV Xiaomi bản nội địa Trung Quốc** (ví dụ `MiTV-MTEQ0`, Android 10).
+- **Hiển thị toàn màn hình dễ đọc:** chữ lớn rõ từ xa, ảnh phóng to căn giữa, tự nổi bật viền vàng khi đánh dấu **Quan trọng**.
+- **Đếm thời gian đã xem TV trong phiên:** ngay dưới tên người gửi trên màn hình TV luôn hiện rõ thời lượng xem (ví dụ: *Thời gian đã xem tivi lần này: 02 giờ 35 phút*), tự tính từ lúc bật TV và đặt lại khi TV nghỉ từ 2 phút trở lên.
+- **Chọn nhanh người gửi trên điện thoại:** có sẵn các nút **Bố**, **Mẹ**, **Bố mẹ** và **Tự gõ tên** — tự động ghi nhớ cho lần gửi tiếp theo.
+- **Tùy chọn "Tự động tắt tivi sau khi hết thông báo":** mặc định không tích và tự bỏ tích sau mỗi lần gửi để tránh bấm nhầm. Khi có tích, TV sẽ chờ hết giờ hiển thị rồi tự về màn hình chính để dừng YouTube/FPT Play và gửi lệnh tắt màn hình (chỉ khi thông báo tự hết giờ; bấm đóng sớm từ điện thoại thì TV không tắt).
 - **Tự chọn thời gian hiển thị:** bố mẹ chọn trực tiếp trên điện thoại (`15 giây`, `30 giây`, `1 phút`, `3 phút`, `5 phút`), hết giờ tự tắt; không chặn nút Quay lại trên remote TV và có thể bấm **Đóng trên TV** từ xa bất cứ lúc nào.
-- **Tự chạy nền bền bỉ:** kết hợp kết nối thời gian thực (WebSocket) + tự kiểm tra tin mỗi 8 giây + cơ chế tự bật lại (`ServiceWatchdogReceiver`) khi bị TV dọn bộ nhớ.
-- **Hoàn toàn miễn phí 0 đồng & lưu kết nối vĩnh viễn:** tắt TV qua đêm, mất điện hay cập nhật code đều **không bị mất ghép nối**.
+- **Tự chạy nền & tự ẩn gọn gàng khi mới bật TV:** kết hợp kết nối thời gian thực (WebSocket) + tự kiểm tra tin mỗi 8 giây + cơ chế tự bật lại (`ServiceWatchdogReceiver`). Khi TV đã ghép nối và tự khởi chạy lúc mới bật (ví dụ qua **Clean TV**), app tự bật dịch vụ nền rồi quay về màn hình Home ngay lập tức.
+- **An toàn quyền riêng tư:** dịch vụ **Trợ năng** dùng cho tính năng tắt TV được cấu hình tối giản nhất — **không đọc nội dung màn hình, không theo dõi phím bấm**.
+- **Miễn phí 0 đồng & lưu kết nối vĩnh viễn:** tắt TV qua đêm, mất điện hay cập nhật code đều **không bị mất ghép nối**.
 
 ---
 
 ## Cách hệ thống hoạt động
-- **GitHub:** nơi cất mã nguồn và tự đóng gói file cài **APK** cho TV (trong mục **Actions**).
+- **GitHub:** nơi cất mã nguồn và (nếu có sẵn thư mục `.github/workflows/`) tự đóng gói file cài **APK** cho TV ở mục **Actions**.
 - **Render (gói Free):** "bưu điện trung gian" giúp điện thoại gửi tin qua 4G tới TV đang dùng Wi-Fi ở nhà.
 - **Neon (PostgreSQL Free):** "cuốn sổ danh bạ vĩnh viễn" giúp Render nhớ mãi điện thoại nào đã kết nối với TV nào, cùng lịch sử tin nhắn và ảnh.
 
@@ -46,8 +54,8 @@ Mở link `https://<ten-dich-vu-cua-ban>.onrender.com/api/health` trên điện 
 ## Phần 2: Cài đặt ứng dụng trên Android TV / Android Box
 
 ### 1. Tải và cài APK
-1. Vào repository trên GitHub → mở tab **Actions** → chọn bản build mới nhất có dấu tick xanh.
-2. Tải gói **`family-screen-tv-apk`**, giải nén lấy file **`app-debug.apk`** và chép vào USB (hoặc gửi qua ứng dụng truyền file/Bugjaeger) để cài lên TV.
+1. **Cách 1 (qua GitHub Actions):** vào repository trên GitHub → mở tab **Actions** → chọn bản build mới nhất có dấu tick xanh → tải **`family-screen-tv-apk`**, giải nén lấy file **`app-debug.apk`**.
+2. **Cách 2 (qua Android Studio):** nếu repo không hiện tab **Actions**, tải mã nguồn dạng ZIP về máy tính, mở bằng Android Studio và build file APK rồi cài lên TV qua USB hoặc Bugjaeger.
 
 ### 2. Mở quyền hiển thị đè & chạy nền
 - **Với đa số Android TV / Google TV / Android Box quốc tế** (Sony, TCL, Philips, FPT Box, Chromecast...):
@@ -73,6 +81,14 @@ Mở link `https://<ten-dich-vu-cua-ban>.onrender.com/api/health` trên điện 
      ```
   *(Nếu gõ từ máy tính qua ADB thay vì Bugjaeger, thêm `adb shell ` vào trước mỗi dòng.)*
 
+### 3. Bật quyền tắt TV tự động (tùy chọn — chỉ cần nếu dùng ô "Tự động tắt tivi")
+- Mở **Family Screen** trên TV → **Cài đặt** → bấm **Mở cài đặt Trợ năng** → bật **Family Screen**.
+- Nếu TV Xiaomi ẩn mục Trợ năng, có thể bật bằng Bugjaeger *(lưu ý: nếu TV đang bật sẵn dịch vụ Trợ năng khác như Clean TV, nên nối thêm bằng dấu `:` thay vì ghi đè)*:
+  ```text
+  settings put secure enabled_accessibility_services com.aistudio.familyscreen.tvkxmz/com.example.service.TvPowerAccessibilityService
+  ```
+  *(Bạn có thể kiểm tra các dịch vụ đang bật trước bằng lệnh `settings get secure enabled_accessibility_services`.)*
+
   **Lệnh kiểm tra khi cần gỡ lỗi trên TV Xiaomi:**
   - Xem quyền đã bật đủ chưa:
     ```text
@@ -91,14 +107,15 @@ Xem thêm danh sách kiểm tra chi tiết cho TV Xiaomi tại `docs/xiaomi-tv-c
 
 1. **Trên TV:** mở **Family Screen** → nhập địa chỉ máy chủ Render của bạn (`https://<ten-dich-vu-cua-ban>.onrender.com`) → bấm **Lấy mã 6 số** (màn hình sẽ hiện mã 6 số kèm mã QR).
 2. **Trên điện thoại bố mẹ:** quét mã QR (hoặc mở trực tiếp link Render bằng trình duyệt) → nhập tên người gửi + mã 6 số → bấm **Kết nối với tivi**. *(Có thể chọn "Thêm vào màn hình chính" để dùng như một app thật.)*
-3. **Gửi tin:** gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật → bấm **Gửi lên tivi**.
-4. **Kiểm tra nhanh:**
-   - Gửi xong có thể bấm **Đóng trên TV** từ xa bất cứ lúc nào.
+3. **Gửi tin:** chọn người gửi (**Bố / Mẹ / Bố mẹ / Tự gõ tên**), gõ lời nhắn (hoặc chọn câu nhắc nhanh), có thể chụp/chọn ảnh, chọn thời gian hiển thị (**15 giây / 30 giây / 1 phút / 3 phút / 5 phút**), tích **Quan trọng** nếu muốn viền vàng nổi bật hoặc tích **Tự động tắt tivi sau khi hết thông báo** khi muốn hẹn tắt → bấm **Gửi lên tivi**.
+4. **Quản lý & kiểm tra nhanh:**
+   - Trong mục **Tin đã gửi gần đây** trên điện thoại, bạn có thể bấm **Đóng trên TV** từ xa, bấm **Xóa** từng tin hoặc **Xóa tất cả** (có hỏi xác nhận trước khi xóa).
    - Link `.../api/health`: thấy `"onlineTvs": 1` là TV đang bật & trực tuyến; `"0"` là TV đang tắt/ngủ (tin đã gửi sẽ tự hiện khi TV bật lại).
 
 ---
 
 ## Lưu ý nhỏ khi sử dụng lâu dài
 - **Render gói Free** sẽ tự tạm ngủ nếu TV tắt lâu không có truy cập; lần đầu mở lại mất khoảng **30–50 giây** để thức dậy, nhưng nhờ **Neon** nên **không bao giờ mất ghép nối** hay tin nhắn/ảnh.
-- **Khi TV Xiaomi rút hẳn điện qua đêm:** một số bản ROM Xiaomi nội địa chặn ứng dụng tự chạy sau khi cắm lại điện. Nếu TV có mục *Tự khởi chạy (Auto-start)* trong phần Quản lý TV thì bật cho **Family Screen**; nếu không, mỗi khi cắm lại điện chỉ cần mở app 1 lần rồi chuyển sang YouTube/FPT — **không cần nhập lại mã 6 số**.
-- **Khi cài đè bản APK mới từ GitHub Actions:** vì GitHub Actions tạo chữ ký tạm mỗi lần build, có thể cần gỡ bản cũ trước khi cài bản mới và chạy lại các lệnh Bugjaeger ở Phần 2. Khi đã dùng ổn định thì không cần đụng tới Bugjaeger nữa.
+- **Khi TV Xiaomi rút hẳn điện qua đêm:** một số bản ROM Xiaomi nội địa chặn ứng dụng tự chạy sau khi cắm lại điện. Nếu dùng trình khởi chạy hỗ trợ tự mở app khi bật TV (ví dụ **Clean TV**), hãy chọn **Family Screen** làm app tự khởi chạy — ứng dụng sẽ âm thầm kích hoạt kết nối nền rồi tự ẩn về màn hình Home để con chọn app xem bình thường mà **không cần nhập lại mã 6 số**.
+- **Khi đồng bộ bản mới lên GitHub:** chỉ cần đẩy mã nguồn mới lên GitHub để **Render** tự cập nhật giao diện điện thoại & máy chủ; **Neon** không cần thao tác lại gì cả.
+- **Khi cài đè bản APK mới:** nếu chữ ký APK thay đổi khiến TV không cho cài đè, hãy gỡ bản cũ, cài bản mới rồi chạy lại các lệnh Bugjaeger ở Phần 2 (nếu cần). Khi đã dùng ổn định thì không cần đụng tới Bugjaeger nữa.

@@ -73,6 +73,7 @@ class FamilyScreenService : Service() {
                     WatchSessionTracker.onScreenOn()
                     app.logger.info(tag, "TV bật sáng màn hình — kiểm tra WebSocket")
                     app.webSocketManager.reconnectNowIfDesired("ScreenOn")
+                    serviceScope.launch { syncOnceIfPaired() }
                 }
             }
         }
@@ -197,7 +198,8 @@ class FamilyScreenService : Service() {
         val res = app.cloudClient.fetchMissedMessages(
             rawServerUrl = settings.serverUrl,
             deviceToken = settings.deviceToken,
-            sinceSeq = settings.lastAckedSeq
+            sinceSeq = settings.lastAckedSeq,
+            sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs()
         )
         res.onSuccess { list ->
             for (msg in list) {

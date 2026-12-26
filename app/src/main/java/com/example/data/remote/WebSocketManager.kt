@@ -5,6 +5,7 @@ import com.example.data.model.ConnectionState
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
 import com.example.data.model.WsEnvelopeDto
+import com.example.service.WatchSessionTracker
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CoroutineScope
@@ -162,7 +163,13 @@ class WebSocketManager(
 
     fun sendPing() {
         val socket = activeSocket ?: return
-        val json = adapter.toJson(WsEnvelopeDto(type = "PING", ts = System.currentTimeMillis()))
+        val json = adapter.toJson(
+            WsEnvelopeDto(
+                type = "PING",
+                sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                ts = System.currentTimeMillis()
+            )
+        )
         val sent = socket.send(json)
         if (sent) {
             logger.info(tag, "Gửi PING ứng dụng")
@@ -201,6 +208,7 @@ class WebSocketManager(
                             WsEnvelopeDto(
                                 type = "SYNC_REQUEST",
                                 sinceSeq = sinceSeq,
+                                sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
                                 ts = System.currentTimeMillis()
                             )
                         )
@@ -270,7 +278,15 @@ class WebSocketManager(
 
         when (parsed.type.uppercase()) {
             "PING" -> {
-                webSocket.send(adapter.toJson(WsEnvelopeDto(type = "PONG", ts = System.currentTimeMillis())))
+                webSocket.send(
+                    adapter.toJson(
+                        WsEnvelopeDto(
+                            type = "PONG",
+                            sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
+                            ts = System.currentTimeMillis()
+                        )
+                    )
+                )
             }
             "PONG" -> {
                 logger.info(tag, "Nhận PONG từ máy chủ")

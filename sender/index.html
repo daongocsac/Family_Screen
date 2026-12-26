@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0F172A" />
-  <title>Family Screen — Gửi tin tới TV</title>
+  <title>Family Screen — Nhận tin nhắn từ điện thoại khi đang xem Ti vi</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="./styles.css" />
@@ -16,7 +16,8 @@
         <img src="./icon.svg" alt="Family Screen" class="brand-icon" />
         <div>
           <h1>Family Screen</h1>
-          <p id="header-subtitle" class="subtitle">Gửi tin nhắn từ điện thoại lên tivi</p>
+          <p class="slogan">Nhận tin nhắn từ điện thoại khi đang xem Ti vi</p>
+          <p id="header-subtitle" class="subtitle hidden"></p>
         </div>
       </div>
       <span id="tv-status-pill" class="pill pill-muted hidden">Chưa kết nối</span>
@@ -54,6 +55,21 @@
 
     <!-- View 2: Compose & History -->
     <main id="main-view" class="stack hidden">
+      <section id="tv-session-card" class="session-banner hidden" aria-live="polite">
+        <div id="tv-session-metrics" class="session-grid hidden">
+          <div class="session-stat">
+            <span class="session-label">Thời gian mở</span>
+            <strong id="tv-opened-at-value" class="session-value">--:--</strong>
+          </div>
+          <div class="session-divider" aria-hidden="true"></div>
+          <div class="session-stat">
+            <span class="session-label">Thời gian đã xem</span>
+            <strong id="tv-watched-value" class="session-value accent">--</strong>
+          </div>
+        </div>
+        <p id="tv-session-note" class="session-note hidden"></p>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2>Gửi tin nhắn lên tivi</h2>
@@ -146,7 +162,10 @@
       <section class="card">
         <div class="card-head">
           <h2>Tin đã gửi gần đây</h2>
-          <button id="refresh-history-btn" class="btn-link" type="button">Làm mới</button>
+          <div class="head-actions">
+            <button id="clear-history-btn" class="btn-link danger hidden" type="button">Xóa tất cả</button>
+            <button id="refresh-history-btn" class="btn-link" type="button">Làm mới</button>
+          </div>
         </div>
         <div id="history-list" class="history-list">
           <p class="helper">Chưa có tin nhắn nào.</p>

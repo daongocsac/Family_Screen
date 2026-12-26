@@ -35,6 +35,10 @@ object WatchSessionTracker {
         return elapsed.coerceAtLeast(0L)
     }
 
+    fun getSessionStartWallTimeMs(): Long {
+        return (System.currentTimeMillis() - getCurrentSessionDurationMs()).coerceAtLeast(0L)
+    }
+
     fun formatDurationVi(durationMs: Long): String {
         val totalMinutes = (durationMs / 60_000L).toInt()
         if (totalMinutes < 1) return "Dưới 1 phút"

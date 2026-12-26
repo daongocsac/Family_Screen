@@ -133,15 +133,17 @@ class CloudPairingClient {
     suspend fun fetchMissedMessages(
         rawServerUrl: String,
         deviceToken: String,
-        sinceSeq: Long
+        sinceSeq: Long,
+        sessionStartedAtMs: Long = 0L
     ): Result<List<FamilyMessage>> = withContext(Dispatchers.IO) {
         val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
         if (httpBase.isBlank() || deviceToken.isBlank()) {
             return@withContext Result.success(emptyList())
         }
         runCatching {
+            val sessionParam = if (sessionStartedAtMs > 0L) "&sessionStartedAtMs=$sessionStartedAtMs" else ""
             val req = Request.Builder()
-                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}")
+                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}$sessionParam")
                 .addHeader("Authorization", "Bearer $deviceToken")
                 .get()
                 .build()

@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Family Screen</string>
+    <string name="app_slogan">Nhận tin nhắn từ điện thoại khi đang xem Ti vi</string>
     <string name="service_channel_name">Family Screen</string>
     <string name="service_channel_desc">Giúp nhận tin nhắn gia đình ngay trên tivi</string>
     <string name="service_notification_title">Family Screen đang sẵn sàng</string>

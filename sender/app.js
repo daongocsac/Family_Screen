@@ -24,6 +24,12 @@
     sendBtn: document.getElementById("send-btn"),
     composeStatus: document.getElementById("compose-status"),
     refreshHistoryBtn: document.getElementById("refresh-history-btn"),
+    clearHistoryBtn: document.getElementById("clear-history-btn"),
+    tvSessionCard: document.getElementById("tv-session-card"),
+    tvSessionMetrics: document.getElementById("tv-session-metrics"),
+    tvOpenedAtValue: document.getElementById("tv-opened-at-value"),
+    tvWatchedValue: document.getElementById("tv-watched-value"),
+    tvSessionNote: document.getElementById("tv-session-note"),
     historyList: document.getElementById("history-list")
   };
 
@@ -36,6 +42,9 @@
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
+  let sessionTickTimer = null;
+  let lastTvOnline = false;
+  let lastTvSessionStartedAtMs = null;
 
   function applySenderChoice(choice) {
     selectedSenderChoice = choice;
@@ -118,22 +127,89 @@
       el.pairView.classList.remove("hidden");
       el.mainView.classList.add("hidden");
       el.tvStatusPill.classList.add("hidden");
-      el.headerSubtitle.textContent = "Ghép nối với tivi nhà bạn";
+      el.headerSubtitle.textContent = "";
+      el.headerSubtitle.classList.add("hidden");
+      el.tvSessionCard.classList.add("hidden");
       if (pollTimer) clearInterval(pollTimer);
+      if (sessionTickTimer) clearInterval(sessionTickTimer);
       return;
     }
     el.pairView.classList.add("hidden");
     el.mainView.classList.remove("hidden");
     el.tvStatusPill.classList.remove("hidden");
     el.headerSubtitle.textContent = `${session.device?.deviceName || "Tivi gia đình"} • ${session.senderName}`;
+    el.headerSubtitle.classList.remove("hidden");
     fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
+    if (sessionTickTimer) clearInterval(sessionTickTimer);
     pollTimer = setInterval(fetchHistory, 8000);
+    sessionTickTimer = setInterval(renderTvSessionBanner, 30000);
   }
 
-  function updateTvPill(online) {
+  function formatOpenedAtVi(ms) {
+    const started = new Date(ms);
+    const now = new Date();
+    const hhmm = started.toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+    const sameDay =
+      started.getFullYear() === now.getFullYear() &&
+      started.getMonth() === now.getMonth() &&
+      started.getDate() === now.getDate();
+    if (sameDay) return hhmm;
+    const dayMonth = started.toLocaleDateString("vi-VN", {
+      day: "2-digit",
+      month: "2-digit"
+    });
+    return `${hhmm} (${dayMonth})`;
+  }
+
+  function formatWatchedDurationVi(durationMs) {
+    const totalMinutes = Math.floor(Math.max(0, durationMs) / 60000);
+    if (totalMinutes < 1) return "Dưới 1 phút";
+    if (totalMinutes < 60) return `${totalMinutes} phút`;
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    return `${String(hours).padStart(2, "0")} giờ ${String(mins).padStart(2, "0")} phút`;
+  }
+
+  function renderTvSessionBanner() {
+    if (!session?.senderToken) {
+      el.tvSessionCard.classList.add("hidden");
+      return;
+    }
+    el.tvSessionCard.classList.remove("hidden");
+    if (!lastTvOnline) {
+      el.tvSessionCard.classList.add("is-offline");
+      el.tvSessionMetrics.classList.add("hidden");
+      el.tvSessionNote.textContent = "Tivi hiện đang tắt hoặc tạm nghỉ.";
+      el.tvSessionNote.classList.remove("hidden");
+      return;
+    }
+    el.tvSessionCard.classList.remove("is-offline");
+    if (lastTvSessionStartedAtMs && lastTvSessionStartedAtMs > 0) {
+      const elapsedMs = Math.max(0, Date.now() - lastTvSessionStartedAtMs);
+      el.tvOpenedAtValue.textContent = formatOpenedAtVi(lastTvSessionStartedAtMs);
+      el.tvWatchedValue.textContent = formatWatchedDurationVi(elapsedMs);
+      el.tvSessionMetrics.classList.remove("hidden");
+      el.tvSessionNote.classList.add("hidden");
+    } else {
+      el.tvSessionMetrics.classList.add("hidden");
+      el.tvSessionNote.textContent = "TV đang mở — cài bản APK mới trên TV để hiện giờ mở và thời gian đã xem.";
+      el.tvSessionNote.classList.remove("hidden");
+    }
+  }
+
+  function updateTvPill(online, sessionStartedAtMs = undefined) {
+    lastTvOnline = Boolean(online);
+    if (sessionStartedAtMs !== undefined) {
+      lastTvSessionStartedAtMs = Number(sessionStartedAtMs) > 0 ? Number(sessionStartedAtMs) : null;
+    }
     el.tvStatusPill.textContent = online ? "TV đang mở" : "TV chưa mở";
     el.tvStatusPill.className = online ? "pill pill-ok" : "pill pill-warn";
+    renderTvSessionBanner();
   }
 
   async function apiFetch(path, options = {}) {
@@ -262,7 +338,7 @@
       el.importantCheckbox.checked = false;
       el.turnOffCheckbox.checked = false;
       clearSelectedPhoto();
-      updateTvPill(Boolean(res.tvOnline));
+      updateTvPill(Boolean(res.tvOnline), res.tvSessionStartedAtMs);
       setStatus(
         res.tvOnline
           ? (willTurnOff
@@ -302,12 +378,38 @@
     }
   }
 
+  async function deleteMessage(messageId) {
+    if (!confirm("Xóa tin nhắn này khỏi danh sách đã gửi?")) return;
+    try {
+      await apiFetch(`/api/messages/${messageId}`, { method: "DELETE" });
+      setStatus("Đã xóa tin nhắn.");
+      fetchHistory();
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  async function clearAllMessages() {
+    if (!confirm("Xóa toàn bộ tin nhắn đã gửi? (Không thể hoàn tác)")) return;
+    el.clearHistoryBtn.disabled = true;
+    try {
+      await apiFetch("/api/messages", { method: "DELETE" });
+      setStatus("Đã xóa toàn bộ tin nhắn đã gửi.");
+      fetchHistory();
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      el.clearHistoryBtn.disabled = false;
+    }
+  }
+
   async function fetchHistory() {
     if (!session?.senderToken) return;
     try {
       const data = await apiFetch("/api/messages?sinceSeq=0");
-      updateTvPill(Boolean(data.tvOnline));
+      updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs);
       const items = data.messages || [];
+      el.clearHistoryBtn.classList.toggle("hidden", items.length === 0);
       if (items.length === 0) {
         el.historyList.innerHTML = `<p class="helper">Chưa có tin nhắn nào.</p>`;
         return;
@@ -341,12 +443,23 @@
           card.appendChild(img);
         }
 
+        const actions = document.createElement("div");
+        actions.className = "history-actions";
+
         const dismissBtn = document.createElement("button");
         dismissBtn.type = "button";
         dismissBtn.className = "btn-link";
         dismissBtn.textContent = "Đóng trên TV";
         dismissBtn.onclick = () => dismissOnTv(msg.id);
-        card.appendChild(dismissBtn);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn-link danger";
+        deleteBtn.textContent = "Xóa";
+        deleteBtn.onclick = () => deleteMessage(msg.id);
+
+        actions.append(dismissBtn, deleteBtn);
+        card.appendChild(actions);
 
         el.historyList.appendChild(card);
       });
@@ -371,6 +484,7 @@
   el.removePhotoBtn.addEventListener("click", clearSelectedPhoto);
   el.sendBtn.addEventListener("click", handleSend);
   el.refreshHistoryBtn.addEventListener("click", fetchHistory);
+  el.clearHistoryBtn.addEventListener("click", clearAllMessages);
   document.querySelectorAll("[data-quick]").forEach((btn) => {
     btn.addEventListener("click", () => {
       el.messageInput.value = btn.getAttribute("data-quick") || "";
@@ -405,6 +519,13 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && session?.senderToken) {
+      renderTvSessionBanner();
+      fetchHistory();
+    }
+  });
 
   renderView();
 })();

@@ -34,6 +34,9 @@ class FamilyScreenApp : Application() {
     @Volatile
     var bootAutoHideConsumed: Boolean = false
 
+    @Volatile
+    var pendingWakeAutoHide: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
         logger = DiagnosticLogBuffer()

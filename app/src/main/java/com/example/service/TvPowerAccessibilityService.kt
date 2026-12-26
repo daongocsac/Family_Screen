@@ -50,6 +50,11 @@ class TvPowerAccessibilityService : AccessibilityService() {
 
         fun isConnected(): Boolean = instance != null
 
+        fun goHomeIfConnected(): Boolean {
+            val svc = instance ?: return false
+            return runCatching { svc.performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
+        }
+
         /**
          * Returns true if AccessibilityService executed Home + Lock Screen,
          * or false if fallback HOME intent was used because Accessibility is disabled.

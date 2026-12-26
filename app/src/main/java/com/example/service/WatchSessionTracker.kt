@@ -10,6 +10,7 @@ import java.util.Locale
  */
 object WatchSessionTracker {
     private const val STANDBY_RESET_THRESHOLD_MS = 120_000L // 2 minutes
+    private const val WAKE_AUTOHIDE_THRESHOLD_MS = 10_000L // 10 seconds
 
     @Volatile
     private var sessionStartElapsedMs: Long = 0L
@@ -21,13 +22,16 @@ object WatchSessionTracker {
         lastScreenOffElapsedMs = SystemClock.elapsedRealtime()
     }
 
-    fun onScreenOn() {
+    /** Returns true if the TV screen had been off long enough to count as a wake-up. */
+    fun onScreenOn(): Boolean {
         val now = SystemClock.elapsedRealtime()
         val offAt = lastScreenOffElapsedMs
+        val wokeFromStandby = offAt != null && (now - offAt) >= WAKE_AUTOHIDE_THRESHOLD_MS
         if (offAt != null && (now - offAt) >= STANDBY_RESET_THRESHOLD_MS) {
             sessionStartElapsedMs = now
         }
         lastScreenOffElapsedMs = null
+        return wokeFromStandby
     }
 
     fun getCurrentSessionDurationMs(): Long {

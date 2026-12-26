@@ -16,15 +16,27 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.service.FamilyScreenService
 import com.example.service.ServiceWatchdogReceiver
+import com.example.service.TvPowerAccessibilityService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mail
@@ -58,6 +70,7 @@ import com.example.ui.theme.FamilyScreenTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private var autoHideJob: Job? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -65,48 +78,86 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        evaluateLaunchMode()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        evaluateLaunchMode()
+    }
+
+    private fun evaluateLaunchMode() {
         val app = application as FamilyScreenApp
+        autoHideJob?.cancel()
         lifecycleScope.launch {
             val saved = app.settingsStore.getSnapshot()
             val isPaired = saved.serverUrl.isNotBlank() && saved.deviceToken.isNotBlank()
             val withinBootWindow = SystemClock.elapsedRealtime() < BOOT_AUTO_HIDE_WINDOW_MS
-            if (saved.autoHideOnBootLaunch && isPaired && withinBootWindow && !app.bootAutoHideConsumed) {
+            val shouldHideForColdBoot = withinBootWindow && !app.bootAutoHideConsumed
+            val shouldHideForWake = app.pendingWakeAutoHide
+
+            if (saved.autoHideOnBootLaunch && isPaired && (shouldHideForColdBoot || shouldHideForWake)) {
                 app.bootAutoHideConsumed = true
+                app.pendingWakeAutoHide = false
                 ServiceWatchdogReceiver.schedule(applicationContext, 15_000L)
                 runCatching {
                     FamilyScreenService.start(applicationContext, FamilyScreenService.ACTION_START_OR_SYNC)
                 }
-                app.logger.info("FS_BOOT", "Tự thu gọn về màn hình chính sau khi khởi động TV")
-                returnToHomeSilently()
+                val reason = if (shouldHideForWake) "wake" else "boot"
+                app.logger.info("FS_BOOT", "Tự thu gọn về màn hình chính ($reason, uptime=${SystemClock.elapsedRealtime() / 1000}s)")
+
+                setContent {
+                    FamilyScreenTheme {
+                        BootAutoHideSplash(
+                            onStayOpen = {
+                                autoHideJob?.cancel()
+                                autoHideJob = null
+                                showMainUi()
+                            }
+                        )
+                    }
+                }
+                autoHideJob = lifecycleScope.launch {
+                    delay(AUTO_HIDE_DELAY_MS)
+                    if (!isFinishing && !isDestroyed) {
+                        returnToHomeSilently()
+                    }
+                }
                 return@launch
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                runCatching {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+            showMainUi()
+        }
+    }
+
+    private fun showMainUi() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            setContent {
-                FamilyScreenTheme {
-                    FamilyScreenRoot(viewModel = viewModel)
-                }
+        }
+        setContent {
+            FamilyScreenTheme {
+                FamilyScreenRoot(viewModel = viewModel)
             }
         }
     }
 
     private fun returnToHomeSilently() {
-        val moved = moveTaskToBack(true)
-        if (!moved) {
+        val wentHomeViaA11y = TvPowerAccessibilityService.goHomeIfConnected()
+        if (!wentHomeViaA11y) {
             runCatching {
                 val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                 }
                 startActivity(homeIntent)
             }
         }
+        moveTaskToBack(true)
         finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
@@ -121,8 +172,55 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshSystemStatus()
     }
 
+    override fun onDestroy() {
+        autoHideJob?.cancel()
+        super.onDestroy()
+    }
+
     companion object {
-        private const val BOOT_AUTO_HIDE_WINDOW_MS = 180_000L
+        private const val BOOT_AUTO_HIDE_WINDOW_MS = 300_000L
+        private const val AUTO_HIDE_DELAY_MS = 900L
+    }
+}
+
+@Composable
+private fun BootAutoHideSplash(
+    onStayOpen: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Family Screen đang bật kết nối nền…",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Đang tự động quay về màn hình chính của tivi.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = onStayOpen,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("boot_splash_stay_open_button")
+            ) {
+                Text("Mở cài đặt")
+            }
+        }
     }
 }
 

@@ -70,8 +70,11 @@ class FamilyScreenService : Service() {
                     WatchSessionTracker.onScreenOff()
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    WatchSessionTracker.onScreenOn()
-                    app.logger.info(tag, "TV bật sáng màn hình — kiểm tra WebSocket")
+                    val wokeFromStandby = WatchSessionTracker.onScreenOn()
+                    if (wokeFromStandby) {
+                        app.pendingWakeAutoHide = true
+                    }
+                    app.logger.info(tag, "TV bật sáng màn hình (wake=$wokeFromStandby) — kiểm tra WebSocket")
                     app.webSocketManager.reconnectNowIfDesired("ScreenOn")
                     serviceScope.launch { syncOnceIfPaired() }
                 }

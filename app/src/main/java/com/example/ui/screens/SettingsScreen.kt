@@ -190,7 +190,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Tự ẩn về màn hình chính khi mới bật TV", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Chạy ngầm khi Clean TV tự mở app lúc khởi động; bấm mở lại lần nữa sẽ vào cài đặt bình thường.",
+                            "Tự chạy nền rồi quay về Home khi mới bật điện hoặc mở lại từ chế độ chờ; bấm 'Mở cài đặt' hoặc mở lại lần nữa để chỉnh.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

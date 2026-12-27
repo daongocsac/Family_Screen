@@ -88,6 +88,7 @@ data class WsEnvelopeDto(
     val durationSeconds: Int? = null,
     val turnOffTvAfter: Boolean? = null,
     val sessionStartedAtMs: Long? = null,
+    val screenOn: Boolean? = null,
     val ts: Long? = null
 )
 

@@ -54,6 +54,7 @@ class FamilyScreenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.service.ScreenStateTracker.init(this)
         logger = DiagnosticLogBuffer()
         database = AppDatabase.getInstance(this)
         settingsStore = SettingsStore(this)

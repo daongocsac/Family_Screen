@@ -20,6 +20,7 @@ const {
   generatePinCode,
   cleanupExpired
 } = require("./store");
+const { recordHeartbeat, computeStats } = require("./viewing");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
@@ -178,6 +179,26 @@ function getDeviceSessionStartedAtMs(deviceId) {
   const ms = Number(dev?.sessionStartedAtMs || 0);
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
+
+// TV gửi screenOn dạng boolean (WebSocket) hoặc "1"/"0" (query)
+function parseScreenOn(raw) {
+  if (raw === true || raw === "1" || raw === "true") return true;
+  if (raw === false || raw === "0" || raw === "false") return false;
+  return undefined;
+}
+
+// ---- Thống kê thời gian xem ----
+app.get("/api/view-stats", (req, res) => {
+  const sender = findSender(extractBearer(req));
+  if (!sender) return res.status(401).json({ error: "Chưa ghép nối với tivi." });
+  const from = Number(req.query.from);
+  const to = Number(req.query.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+    return res.status(400).json({ error: "Khoảng thời gian không hợp lệ." });
+  }
+  const device = getState().devices.find((d) => d.deviceId === sender.deviceId && !d.revoked);
+  res.json({ ...computeStats(device, from, to), tvOnline: isDeviceOnline(sender.deviceId) });
+});
 
 // ---- Health ----
 app.get("/api/health", (_req, res) => {
@@ -466,6 +487,7 @@ app.post("/api/messages/:id/ack", (req, res) => {
   const device = findDevice(extractBearer(req));
   if (!device) return res.status(401).json({ error: "Chưa xác thực tivi." });
   device.lastSeenMs = Date.now();
+  recordHeartbeat(device, parseScreenOn(req.body?.screenOn));
   const msg = getState().messages.find(
     (m) => m.id === req.params.id && m.deviceId === device.deviceId
   );
@@ -543,7 +565,8 @@ app.get("/api/messages", (req, res) => {
     const prevSeen = Number(device.lastSeenMs || 0);
     const sessionChanged = recordDeviceSessionStart(device, req.query.sessionStartedAtMs);
     device.lastSeenMs = now;
-    if (sessionChanged || now - prevSeen > 25_000) {
+    const viewChanged = recordHeartbeat(device, parseScreenOn(req.query.screenOn), now);
+    if (viewChanged || sessionChanged || now - prevSeen > 25_000) {
       saveState();
     }
   }
@@ -655,6 +678,7 @@ wss.on("connection", (ws, req) => {
   }
 
   device.lastSeenMs = Date.now();
+  recordHeartbeat(device, parseScreenOn(url.searchParams.get("screenOn")));
   saveState();
 
   if (!tvSockets.has(device.deviceId)) tvSockets.set(device.deviceId, new Set());
@@ -678,6 +702,11 @@ wss.on("connection", (ws, req) => {
     }
     const type = String(data.type || "").toUpperCase();
     if (recordDeviceSessionStart(device, data.sessionStartedAtMs)) {
+      device.lastSeenMs = Date.now();
+      saveState();
+    }
+    // PING hoặc SCREEN_STATE có thể kèm { screenOn: true|false }
+    if (recordHeartbeat(device, parseScreenOn(data.screenOn))) {
       device.lastSeenMs = Date.now();
       saveState();
     }
@@ -724,7 +753,8 @@ wss.on("connection", (ws, req) => {
     const now = Date.now();
     const prevSeen = Number(device.lastSeenMs || 0);
     device.lastSeenMs = now;
-    if (now - prevSeen > 25_000) {
+    const viewChanged = recordHeartbeat(device, undefined, now);
+    if (viewChanged || now - prevSeen > 25_000) {
       saveState();
     }
   });

@@ -5,6 +5,7 @@ import com.example.data.model.ConnectionState
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
 import com.example.data.model.WsEnvelopeDto
+import com.example.service.ScreenStateTracker
 import com.example.service.WatchSessionTracker
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -154,6 +155,7 @@ class WebSocketManager(
                 type = "MESSAGE_ACK",
                 messageId = messageId,
                 state = state,
+                screenOn = ScreenStateTracker.isScreenOn,
                 ts = System.currentTimeMillis()
             )
         )
@@ -161,11 +163,26 @@ class WebSocketManager(
         logger.info(tag, "Đã gửi ACK ($state) cho tin $messageId")
     }
 
+    fun sendScreenState() {
+        val socket = activeSocket ?: return
+        if (authToken.isEmpty()) return
+        socket.send(
+            adapter.toJson(
+                WsEnvelopeDto(
+                    type = "SCREEN_STATE",
+                    screenOn = ScreenStateTracker.isScreenOn,
+                    ts = System.currentTimeMillis()
+                )
+            )
+        )
+    }
+
     fun sendPing() {
         val socket = activeSocket ?: return
         val json = adapter.toJson(
             WsEnvelopeDto(
                 type = "PING",
+                screenOn = ScreenStateTracker.isScreenOn,
                 sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
                 ts = System.currentTimeMillis()
             )
@@ -207,6 +224,7 @@ class WebSocketManager(
                         val syncPayload = adapter.toJson(
                             WsEnvelopeDto(
                                 type = "SYNC_REQUEST",
+                                screenOn = ScreenStateTracker.isScreenOn,
                                 sinceSeq = sinceSeq,
                                 sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
                                 ts = System.currentTimeMillis()
@@ -282,6 +300,7 @@ class WebSocketManager(
                     adapter.toJson(
                         WsEnvelopeDto(
                             type = "PONG",
+                            screenOn = ScreenStateTracker.isScreenOn,
                             sessionStartedAtMs = WatchSessionTracker.getSessionStartWallTimeMs(),
                             ts = System.currentTimeMillis()
                         )

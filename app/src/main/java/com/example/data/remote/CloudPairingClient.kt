@@ -150,7 +150,7 @@ class CloudPairingClient {
         runCatching {
             val sessionParam = if (sessionStartedAtMs > 0L) "&sessionStartedAtMs=$sessionStartedAtMs" else ""
             val req = Request.Builder()
-                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}$sessionParam")
+                .url("$httpBase/api/messages?sinceSeq=$sinceSeq&token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}$sessionParam&screenOn=${if (com.example.service.ScreenStateTracker.isScreenOn) 1 else 0}")
                 .addHeader("Authorization", "Bearer $deviceToken")
                 .get()
                 .build()
@@ -197,7 +197,10 @@ class CloudPairingClient {
         val httpBase = ServerUrlNormalizer.toHttpBaseUrl(rawServerUrl)
         if (httpBase.isBlank() || deviceToken.isBlank() || messageId.isBlank()) return@withContext
         runCatching {
-            val payload = JSONObject().put("state", state).toString()
+            val payload = JSONObject()
+                .put("state", state)
+                .put("screenOn", com.example.service.ScreenStateTracker.isScreenOn)
+                .toString()
             val req = Request.Builder()
                 .url("$httpBase/api/messages/$messageId/ack")
                 .addHeader("Authorization", "Bearer $deviceToken")

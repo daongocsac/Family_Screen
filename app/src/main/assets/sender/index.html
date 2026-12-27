@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0F172A" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
   <title>Family Screen — Nhận tin nhắn từ điện thoại khi đang xem Ti vi</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -24,7 +25,7 @@
     </header>
 
     <!-- View 1: Pairing -->
-    <main id="pair-view" class="card hidden">
+    <main id="pair-view" class="card pair-card hidden">
       <h2>Kết nối với tivi nhà bạn</h2>
       <p class="helper">
         Mở mục <strong>Cài đặt → Kết nối điện thoại</strong> trên tivi để lấy mã 6 số, rồi nhập vào đây (chỉ cần làm 1 lần).
@@ -55,124 +56,131 @@
 
     <!-- View 2: Compose & History -->
     <main id="main-view" class="stack hidden">
+      <input type="radio" name="tab" id="tab-compose" class="sr-only" checked />
+      <input type="radio" name="tab" id="tab-history" class="sr-only" />
+
       <section id="tv-session-card" class="session-banner hidden" aria-live="polite">
-        <div id="tv-session-metrics" class="session-grid hidden">
-          <div class="session-stat">
-            <span class="session-label">Thời gian mở</span>
-            <strong id="tv-opened-at-value" class="session-value">--:--</strong>
-          </div>
-          <div class="session-divider" aria-hidden="true"></div>
-          <div class="session-stat">
-            <span class="session-label">Thời gian đã xem</span>
-            <strong id="tv-watched-value" class="session-value accent">--</strong>
-          </div>
+        <div class="stats-main">
+          <span id="stats-label" class="session-label">Đã xem hôm nay</span>
+          <strong id="tv-watched-value" class="session-value accent">--</strong>
+          <p id="tv-session-note" class="session-note hidden"></p>
         </div>
-        <p id="tv-session-note" class="session-note hidden"></p>
+        <button id="settings-btn" class="btn-link" type="button" aria-haspopup="dialog">Cài đặt</button>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Gửi tin nhắn lên tivi</h2>
-          <button id="unpair-btn" class="btn-link" type="button">Đổi tivi</button>
-        </div>
+      <div class="nav-row">
+        <nav class="tabs">
+          <label for="tab-compose">Soạn tin</label>
+          <label for="tab-history">Đã gửi</label>
+        </nav>
+        <button id="unpair-btn" class="btn-link" type="button">Đổi tivi</button>
+      </div>
 
-        <div class="field">
-          <span>Người gửi</span>
-          <div class="sender-list" role="group" aria-label="Chọn người gửi">
-            <button class="chip sender-chip" type="button" data-sender="Bố">Bố</button>
-            <button class="chip sender-chip" type="button" data-sender="Mẹ">Mẹ</button>
-            <button class="chip sender-chip active" type="button" data-sender="Bố mẹ">Bố mẹ</button>
-            <button class="chip sender-chip" type="button" data-sender="__custom__">Tự gõ tên</button>
+      <section id="panel-compose" class="panel">
+        <div class="scroll">
+          <div class="group pad">
+            <div class="sender-list" role="group" aria-label="Chọn người gửi">
+              <button class="chip sender-chip" type="button" data-sender="Bố">Bố</button>
+              <button class="chip sender-chip" type="button" data-sender="Mẹ">Mẹ</button>
+              <button class="chip sender-chip active" type="button" data-sender="Bố mẹ">Bố mẹ</button>
+              <button class="chip sender-chip" type="button" data-sender="__custom__">Tự gõ tên</button>
+            </div>
+            <input id="custom-sender-input" type="text" maxlength="40" placeholder="Ví dụ: Ông, Bà, Anh Hai..." class="hidden" />
           </div>
-          <input
-            id="custom-sender-input"
-            type="text"
-            maxlength="40"
-            placeholder="Ví dụ: Ông, Bà, Anh Hai..."
-            class="hidden"
-          />
-        </div>
 
-        <div class="quick-list" aria-label="Câu nhắc nhanh">
-          <button class="chip" type="button" data-quick="Con ra ăn cơm nhé!">Ra ăn cơm</button>
-          <button class="chip" type="button" data-quick="Nghỉ xem tivi để làm bài tập nhé con.">Làm bài tập</button>
-          <button class="chip" type="button" data-quick="Sắp đến giờ đi ngủ rồi con ơi.">Đi ngủ</button>
-          <button class="chip" type="button" data-quick="Bố mẹ sắp về tới nhà rồi!">Bố mẹ sắp về</button>
-        </div>
+          <div class="group">
+            <textarea id="message-input" rows="3" maxlength="500" placeholder="Nhập lời nhắn cho con..." aria-label="Nội dung tin nhắn"></textarea>
+            <div class="quick-list" aria-label="Câu nhắc nhanh">
+              <button class="chip" type="button" data-quick="Con ra ăn cơm nhé!">Ra ăn cơm</button>
+              <button class="chip" type="button" data-quick="Nghỉ xem tivi để làm bài tập nhé con.">Làm bài tập</button>
+              <button class="chip" type="button" data-quick="Sắp đến giờ đi ngủ rồi con ơi.">Đi ngủ</button>
+              <button class="chip" type="button" data-quick="Bố mẹ sắp về tới nhà rồi!">Bố mẹ sắp về</button>
+            </div>
+            <div class="photo-actions">
+              <label class="photo-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+                <span>Chụp ảnh</span>
+                <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
+              </label>
+              <label class="photo-btn">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+                <span>Chọn ảnh</span>
+                <input id="gallery-input" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+            <div id="photo-preview-wrap" class="preview-wrap hidden">
+              <img id="photo-preview" alt="Ảnh sắp gửi" />
+              <span id="photo-size-label"></span>
+              <button id="remove-photo-btn" class="btn-link danger" type="button">Bỏ ảnh</button>
+            </div>
+          </div>
 
-        <label class="field">
-          <span class="sr-only">Nội dung tin nhắn</span>
-          <textarea
-            id="message-input"
-            rows="3"
-            maxlength="500"
-            placeholder="Nhập lời nhắn cho con..."
-          ></textarea>
-        </label>
-
-        <div class="photo-actions">
-          <label class="btn btn-secondary">
-            <span>Chụp ảnh</span>
-            <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
-          </label>
-          <label class="btn btn-secondary">
-            <span>Chọn ảnh</span>
-            <input id="gallery-input" type="file" accept="image/*" hidden />
-          </label>
-        </div>
-
-        <div id="photo-preview-wrap" class="preview-wrap hidden">
-          <img id="photo-preview" alt="Ảnh sắp gửi" />
-          <div class="preview-meta">
-            <span id="photo-size-label"></span>
-            <button id="remove-photo-btn" class="btn-link danger" type="button">Bỏ ảnh</button>
+          <div class="group">
+            <div class="row column">
+              <span>Thời gian hiện trên TV</span>
+              <div class="duration-list" role="group" aria-label="Thời gian hiển thị">
+              <button class="chip duration-chip" type="button" data-duration="15">15 giây</button>
+              <button class="chip duration-chip active" type="button" data-duration="30">30 giây</button>
+              <button class="chip duration-chip" type="button" data-duration="60">1 phút</button>
+              <button class="chip duration-chip" type="button" data-duration="180">3 phút</button>
+              <button class="chip duration-chip" type="button" data-duration="300">5 phút</button>
+              </div>
+            </div>
+            <label class="switch-row">
+              <span>Quan trọng<small class="switch-hint">Viền vàng nổi bật trên TV</small></span>
+              <input id="important-checkbox" type="checkbox" />
+            </label>
+            <label class="switch-row">
+              <span>Tự động tắt tivi<small class="switch-hint">Dừng YouTube/FPT, tắt màn hình nếu TV hỗ trợ</small></span>
+              <input id="turn-off-checkbox" type="checkbox" />
+            </label>
           </div>
         </div>
-
-        <div class="field">
-          <span>Thời gian hiện kín màn hình TV</span>
-          <div class="duration-list" role="group" aria-label="Thời gian hiển thị">
-            <button class="chip duration-chip" type="button" data-duration="15">15 giây</button>
-            <button class="chip duration-chip active" type="button" data-duration="30">30 giây</button>
-            <button class="chip duration-chip" type="button" data-duration="60">1 phút</button>
-            <button class="chip duration-chip" type="button" data-duration="180">3 phút</button>
-            <button class="chip duration-chip" type="button" data-duration="300">5 phút</button>
-          </div>
-        </div>
-
-        <label class="switch-row">
-          <span>Đánh dấu <strong>Quan trọng</strong> (viền vàng nổi bật trên TV)</span>
-          <input id="important-checkbox" type="checkbox" />
-        </label>
-
-        <label class="switch-row">
-          <span>
-            <strong>Tự động tắt tivi</strong> sau khi hết thông báo
-            <small class="switch-hint">Hết giờ sẽ tự dừng YouTube/FPT và tắt màn hình nếu TV hỗ trợ.</small>
-          </span>
-          <input id="turn-off-checkbox" type="checkbox" />
-        </label>
-
         <button id="send-btn" class="btn btn-primary btn-block" type="button">
-          Gửi lên tivi
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+          <span>Gửi lên tivi</span>
         </button>
-        <p id="compose-status" class="status-text hidden"></p>
       </section>
 
-      <section class="card">
+      <section id="panel-history" class="panel">
         <div class="card-head">
           <h2>Tin đã gửi gần đây</h2>
-          <div class="head-actions">
-            <button id="clear-history-btn" class="btn-link danger hidden" type="button">Xóa tất cả</button>
-            <button id="refresh-history-btn" class="btn-link" type="button">Làm mới</button>
+          <button id="refresh-history-btn" class="btn-link" type="button">Làm mới</button>
+        </div>
+        <div class="scroll">
+          <div id="history-list" class="history-list">
+            <p class="helper">Chưa có tin nhắn nào.</p>
           </div>
         </div>
-        <div id="history-list" class="history-list">
-          <p class="helper">Chưa có tin nhắn nào.</p>
-        </div>
+        <button id="clear-history-btn" class="btn btn-destructive btn-block hidden" type="button">Xóa tất cả tin nhắn</button>
       </section>
+
+      <p id="compose-status" class="status-text hidden" role="status"></p>
     </main>
   </div>
+
+  <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
+    <form id="settings-form" novalidate>
+      <div class="card-head">
+        <h2 id="settings-title">Cài đặt</h2>
+        <button id="settings-cancel-btn" class="btn-link" type="button">Hủy</button>
+      </div>
+      <p class="helper">Khoảng thời gian thống kê. Chỉ đổi cách tính, không bật hay tắt tivi.</p>
+      <div class="group">
+          <label class="opt"><span>Hôm nay</span><input type="radio" name="stats-range" value="today" /></label>
+          <label class="opt"><span>Hôm qua</span><input type="radio" name="stats-range" value="yesterday" /></label>
+          <label class="opt"><span>7 ngày gần nhất</span><input type="radio" name="stats-range" value="7days" /></label>
+          <label class="opt"><span>Tùy chỉnh</span><input type="radio" name="stats-range" value="custom" /></label>
+      </div>
+      <div id="custom-range" class="group hidden">
+        <label class="opt"><span>Ngày</span><input id="range-date" type="date" /></label>
+        <label class="opt"><span>Từ</span><input id="range-start" type="time" /></label>
+        <label class="opt"><span>Đến</span><input id="range-end" type="time" /></label>
+      </div>
+      <p id="settings-error" class="error-text hidden" role="alert"></p>
+      <button class="btn btn-primary btn-block" type="submit">Áp dụng</button>
+    </form>
+  </dialog>
 
   <script src="./app.js"></script>
 </body>

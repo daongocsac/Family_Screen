@@ -6,6 +6,7 @@ import com.example.data.local.DiagnosticLogBuffer
 import com.example.data.local.SettingsStore
 import com.example.data.model.FamilyMessage
 import com.example.data.model.MessagePriority
+import com.example.service.ScreenStateTracker
 import com.example.service.WatchSessionTracker
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -217,6 +218,8 @@ class LocalHttpServer(
 
             method == "DELETE" && path == "/api/messages" -> handleClearMessages(headers, out)
 
+            method == "GET" && path == "/api/view-stats" -> handleViewStats(headers, query, out)
+
             method == "POST" && path.startsWith("/api/messages/") && path.endsWith("/dismiss") -> {
                 if (authenticateSender(headers, query) == null) {
                     writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
@@ -400,6 +403,35 @@ class LocalHttpServer(
                 .put("messages", arr)
                 .put("tvOnline", true)
                 .put("tvSessionStartedAtMs", WatchSessionTracker.getSessionStartWallTimeMs())
+        )
+    }
+
+    private fun handleViewStats(headers: Map<String, String>, query: Map<String, String>, out: OutputStream) {
+        if (authenticateSender(headers, query) == null) {
+            writeJson(out, 401, JSONObject().put("error", "Chưa xác thực điện thoại."))
+            return
+        }
+        val from = query["from"]?.toLongOrNull()
+        val to = query["to"]?.toLongOrNull()
+        if (from == null || to == null || to <= from) {
+            writeJson(out, 400, JSONObject().put("error", "Khoảng thời gian không hợp lệ."))
+            return
+        }
+        ScreenStateTracker.init(context)
+        ScreenStateTracker.refresh()
+        val stats = ScreenStateTracker.stats(from, to)
+        writeJson(
+            out,
+            200,
+            JSONObject()
+                .put("from", from)
+                .put("to", to)
+                .put("watchedMs", stats.watchedMs)
+                .put("onSinceMs", stats.onSinceMs ?: JSONObject.NULL)
+                .put("screenOff", stats.screenOff)
+                .put("screenAware", true)
+                .put("trackingSinceMs", stats.trackingSinceMs ?: JSONObject.NULL)
+                .put("tvOnline", true)
         )
     }
 

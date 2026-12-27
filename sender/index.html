@@ -60,18 +60,12 @@
       <input type="radio" name="tab" id="tab-history" class="sr-only" />
 
       <section id="tv-session-card" class="session-banner hidden" aria-live="polite">
-        <div id="tv-session-metrics" class="session-grid hidden">
-          <div class="session-stat">
-            <span class="session-label">Thời gian mở</span>
-            <strong id="tv-opened-at-value" class="session-value">--:--</strong>
-          </div>
-          <div class="session-divider" aria-hidden="true"></div>
-          <div class="session-stat">
-            <span class="session-label">Thời gian đã xem</span>
-            <strong id="tv-watched-value" class="session-value accent">--</strong>
-          </div>
+        <div class="stats-main">
+          <span id="stats-label" class="session-label">Đã xem hôm nay</span>
+          <strong id="tv-watched-value" class="session-value accent">--</strong>
+          <p id="tv-session-note" class="session-note hidden"></p>
         </div>
-        <p id="tv-session-note" class="session-note hidden"></p>
+        <button id="settings-btn" class="btn-link" type="button" aria-haspopup="dialog">Cài đặt</button>
       </section>
 
       <div class="nav-row">
@@ -164,6 +158,29 @@
       <p id="compose-status" class="status-text hidden" role="status"></p>
     </main>
   </div>
+
+  <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
+    <form id="settings-form" novalidate>
+      <div class="card-head">
+        <h2 id="settings-title">Cài đặt</h2>
+        <button id="settings-cancel-btn" class="btn-link" type="button">Hủy</button>
+      </div>
+      <p class="helper">Khoảng thời gian thống kê. Chỉ đổi cách tính, không bật hay tắt tivi.</p>
+      <div class="group">
+          <label class="opt"><span>Hôm nay</span><input type="radio" name="stats-range" value="today" /></label>
+          <label class="opt"><span>Hôm qua</span><input type="radio" name="stats-range" value="yesterday" /></label>
+          <label class="opt"><span>7 ngày gần nhất</span><input type="radio" name="stats-range" value="7days" /></label>
+          <label class="opt"><span>Tùy chỉnh</span><input type="radio" name="stats-range" value="custom" /></label>
+      </div>
+      <div id="custom-range" class="group hidden">
+        <label class="opt"><span>Ngày</span><input id="range-date" type="date" /></label>
+        <label class="opt"><span>Từ</span><input id="range-start" type="time" /></label>
+        <label class="opt"><span>Đến</span><input id="range-end" type="time" /></label>
+      </div>
+      <p id="settings-error" class="error-text hidden" role="alert"></p>
+      <button class="btn btn-primary btn-block" type="submit">Áp dụng</button>
+    </form>
+  </dialog>
 
   <script src="./app.js"></script>
 </body>

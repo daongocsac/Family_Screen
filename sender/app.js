@@ -26,8 +26,16 @@
     refreshHistoryBtn: document.getElementById("refresh-history-btn"),
     clearHistoryBtn: document.getElementById("clear-history-btn"),
     tvSessionCard: document.getElementById("tv-session-card"),
-    tvSessionMetrics: document.getElementById("tv-session-metrics"),
-    tvOpenedAtValue: document.getElementById("tv-opened-at-value"),
+    statsLabel: document.getElementById("stats-label"),
+    settingsBtn: document.getElementById("settings-btn"),
+    settingsDialog: document.getElementById("settings-dialog"),
+    settingsForm: document.getElementById("settings-form"),
+    settingsCancelBtn: document.getElementById("settings-cancel-btn"),
+    settingsError: document.getElementById("settings-error"),
+    customRange: document.getElementById("custom-range"),
+    rangeDate: document.getElementById("range-date"),
+    rangeStart: document.getElementById("range-start"),
+    rangeEnd: document.getElementById("range-end"),
     tvWatchedValue: document.getElementById("tv-watched-value"),
     tvSessionNote: document.getElementById("tv-session-note"),
     historyList: document.getElementById("history-list")
@@ -42,9 +50,11 @@
   let compressedBlob = null;
   let previewObjectUrl = null;
   let pollTimer = null;
-  let sessionTickTimer = null;
-  let lastTvOnline = false;
-  let lastTvSessionStartedAtMs = null;
+  const STATS_FILTER_KEY = "family_screen_stats_filter_v1";
+  let statsFilter = loadStatsFilter();
+  let lastStats = null;
+  let statsError = "";
+  let statsRequestNo = 0;
 
   function applySenderChoice(choice) {
     selectedSenderChoice = choice;
@@ -131,7 +141,8 @@
       el.headerSubtitle.classList.add("hidden");
       el.tvSessionCard.classList.add("hidden");
       if (pollTimer) clearInterval(pollTimer);
-      if (sessionTickTimer) clearInterval(sessionTickTimer);
+      lastStats = null;
+      if (el.settingsDialog.open) el.settingsDialog.close();
       return;
     }
     el.pairView.classList.add("hidden");
@@ -141,9 +152,7 @@
     el.headerSubtitle.classList.remove("hidden");
     fetchHistory();
     if (pollTimer) clearInterval(pollTimer);
-    if (sessionTickTimer) clearInterval(sessionTickTimer);
     pollTimer = setInterval(fetchHistory, 8000);
-    sessionTickTimer = setInterval(renderTvSessionBanner, 30000);
   }
 
   function formatOpenedAtVi(ms) {
@@ -168,11 +177,62 @@
 
   function formatWatchedDurationVi(durationMs) {
     const totalMinutes = Math.floor(Math.max(0, durationMs) / 60000);
-    if (totalMinutes < 1) return "Dưới 1 phút";
+    if (durationMs > 0 && totalMinutes < 1) return "Dưới 1 phút";
     if (totalMinutes < 60) return `${totalMinutes} phút`;
     const hours = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-    return `${String(hours).padStart(2, "0")} giờ ${String(mins).padStart(2, "0")} phút`;
+    return `${hours} giờ ${totalMinutes % 60} phút`;
+  }
+
+  // ---- Bộ lọc thống kê (tính theo giờ trên điện thoại) ----
+  function toDateInput(d) {
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function loadStatsFilter() {
+    const fallback = { type: "today", date: "", start: "08:00", end: "12:00" };
+    try {
+      return { ...fallback, ...JSON.parse(localStorage.getItem("family_screen_stats_filter_v1") || "{}") };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function rangeFor(filter) {
+    const day = (offset) => {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + offset);
+      return d.getTime();
+    };
+    if (filter.type === "yesterday") return { from: day(-1), to: day(0), label: "Đã xem hôm qua" };
+    if (filter.type === "7days") return { from: day(-6), to: day(1), label: "Đã xem 7 ngày gần nhất" };
+    if (filter.type === "custom") {
+      const at = (time) => new Date(`${filter.date}T${time}:00`);
+      const from = at(filter.start);
+      const to = at(filter.end);
+      // Giờ kết thúc nhỏ hơn giờ bắt đầu: hiểu là sang ngày hôm sau
+      if (to <= from) to.setDate(to.getDate() + 1);
+      const [, m, d] = filter.date.split("-");
+      return { from: from.getTime(), to: to.getTime(), label: `Đã xem ${d}/${m}, ${filter.start}–${filter.end}` };
+    }
+    return { from: day(0), to: day(1), label: "Đã xem hôm nay" };
+  }
+
+  async function fetchStats() {
+    if (!session?.senderToken) return;
+    const requestNo = ++statsRequestNo;
+    const { from, to } = rangeFor(statsFilter);
+    try {
+      const data = await apiFetch(`/api/view-stats?from=${from}&to=${to}`);
+      if (requestNo !== statsRequestNo) return;
+      lastStats = data;
+      statsError = "";
+    } catch {
+      if (requestNo !== statsRequestNo) return;
+      statsError = "Chưa tải được thống kê.";
+    }
+    renderTvSessionBanner();
   }
 
   function renderTvSessionBanner() {
@@ -181,32 +241,71 @@
       return;
     }
     el.tvSessionCard.classList.remove("hidden");
-    if (!lastTvOnline) {
-      el.tvSessionCard.classList.add("is-offline");
-      el.tvSessionMetrics.classList.add("hidden");
-      el.tvSessionNote.textContent = "Tivi hiện đang tắt hoặc tạm nghỉ.";
-      el.tvSessionNote.classList.remove("hidden");
-      return;
+    const range = rangeFor(statsFilter);
+    el.statsLabel.textContent = range.label;
+    el.tvWatchedValue.textContent = lastStats ? formatWatchedDurationVi(lastStats.watchedMs) : "--";
+
+    const notes = [];
+    if (statsError) {
+      notes.push(statsError);
+    } else if (lastStats) {
+      if (!lastStats.tvOnline) notes.push("TV đang tắt");
+      else if (lastStats.screenOff) notes.push("TV đang nghỉ");
+      else if (lastStats.onSinceMs) notes.push(`Đang mở từ ${formatOpenedAtVi(lastStats.onSinceMs)}`);
+      if (!lastStats.trackingSinceMs) notes.push("Chưa có dữ liệu");
+      else if (lastStats.trackingSinceMs > range.from) {
+        notes.push(`Dữ liệu từ ${formatOpenedAtVi(lastStats.trackingSinceMs)}`);
+      }
+      if (lastStats.trackingSinceMs && !lastStats.screenAware) {
+        notes.push("Cần cập nhật app TV để trừ lúc TV nghỉ");
+      }
     }
-    el.tvSessionCard.classList.remove("is-offline");
-    if (lastTvSessionStartedAtMs && lastTvSessionStartedAtMs > 0) {
-      const elapsedMs = Math.max(0, Date.now() - lastTvSessionStartedAtMs);
-      el.tvOpenedAtValue.textContent = formatOpenedAtVi(lastTvSessionStartedAtMs);
-      el.tvWatchedValue.textContent = formatWatchedDurationVi(elapsedMs);
-      el.tvSessionMetrics.classList.remove("hidden");
-      el.tvSessionNote.classList.add("hidden");
-    } else {
-      el.tvSessionMetrics.classList.add("hidden");
-      el.tvSessionNote.textContent = "TV đang mở — cài bản APK mới trên TV để hiện giờ mở và thời gian đã xem.";
-      el.tvSessionNote.classList.remove("hidden");
-    }
+    el.tvSessionNote.textContent = notes.join(" • ");
+    el.tvSessionNote.classList.toggle("hidden", notes.length === 0);
   }
 
-  function updateTvPill(online, sessionStartedAtMs = undefined) {
-    lastTvOnline = Boolean(online);
-    if (sessionStartedAtMs !== undefined) {
-      lastTvSessionStartedAtMs = Number(sessionStartedAtMs) > 0 ? Number(sessionStartedAtMs) : null;
+  function syncCustomRange() {
+    const type = el.settingsForm.elements["stats-range"].value;
+    el.customRange.classList.toggle("hidden", type !== "custom");
+  }
+
+  function openSettings() {
+    el.settingsForm.elements["stats-range"].value = statsFilter.type;
+    const today = new Date();
+    const oldest = new Date();
+    oldest.setDate(oldest.getDate() - 34);
+    el.rangeDate.max = toDateInput(today);
+    el.rangeDate.min = toDateInput(oldest);
+    el.rangeDate.value = statsFilter.date || toDateInput(today);
+    el.rangeStart.value = statsFilter.start;
+    el.rangeEnd.value = statsFilter.end;
+    showError(el.settingsError, "");
+    syncCustomRange();
+    el.settingsDialog.showModal();
+  }
+
+  function applySettings(event) {
+    event.preventDefault();
+    const type = el.settingsForm.elements["stats-range"].value;
+    const next = { ...statsFilter, type };
+    if (type === "custom") {
+      next.date = el.rangeDate.value;
+      next.start = el.rangeStart.value;
+      next.end = el.rangeEnd.value;
+      if (!next.date || !next.start || !next.end || next.start === next.end) {
+        showError(el.settingsError, "Hãy chọn ngày, giờ bắt đầu và giờ kết thúc khác nhau.");
+        return;
+      }
     }
+    statsFilter = next;
+    localStorage.setItem(STATS_FILTER_KEY, JSON.stringify(next));
+    lastStats = null;
+    el.settingsDialog.close();
+    renderTvSessionBanner();
+    fetchStats();
+  }
+
+  function updateTvPill(online) {
     el.tvStatusPill.textContent = online ? "TV đang mở" : "TV chưa mở";
     el.tvStatusPill.className = online ? "pill pill-ok" : "pill pill-warn";
     renderTvSessionBanner();
@@ -338,7 +437,7 @@
       el.importantCheckbox.checked = false;
       el.turnOffCheckbox.checked = false;
       clearSelectedPhoto();
-      updateTvPill(Boolean(res.tvOnline), res.tvSessionStartedAtMs);
+      updateTvPill(Boolean(res.tvOnline));
       setStatus(
         res.tvOnline
           ? (willTurnOff
@@ -405,9 +504,10 @@
 
   async function fetchHistory() {
     if (!session?.senderToken) return;
+    fetchStats();
     try {
       const data = await apiFetch("/api/messages?sinceSeq=0");
-      updateTvPill(Boolean(data.tvOnline), data.tvSessionStartedAtMs);
+      updateTvPill(Boolean(data.tvOnline));
       const items = data.messages || [];
       el.clearHistoryBtn.classList.toggle("hidden", items.length === 0);
       if (items.length === 0) {
@@ -472,6 +572,10 @@
   }
 
   // Event listeners
+  el.settingsBtn.addEventListener("click", openSettings);
+  el.settingsCancelBtn.addEventListener("click", () => el.settingsDialog.close());
+  el.settingsForm.addEventListener("submit", applySettings);
+  el.settingsForm.addEventListener("change", syncCustomRange);
   el.pairSubmitBtn.addEventListener("click", handlePair);
   el.unpairBtn.addEventListener("click", () => {
     if (confirm("Ngắt kết nối điện thoại khỏi tivi này?")) {
@@ -522,7 +626,6 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && session?.senderToken) {
-      renderTvSessionBanner();
       fetchHistory();
     }
   });

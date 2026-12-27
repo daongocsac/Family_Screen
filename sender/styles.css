@@ -171,3 +171,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 /* Câu nhắc nhanh: lưới 2 cột; hai ô thời gian thẳng hàng */
 .quick-list { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
 .session-stat { flex-direction: column; align-items: center; }
+
+/* Thống kê + Cài đặt */
+.session-banner { display: flex; align-items: center; gap: 10px; }
+.stats-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.stats-main .session-value { font-size: 20px; }
+.stats-main .session-note { text-align: left; font-size: 12px; }
+.sheet { width: 100%; max-width: 500px; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--bg); color: var(--text); }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+.sheet form { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
+.sheet .group { flex-shrink: 0; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 4px 14px; font-size: 16px; }
+.opt + .opt { border-top: 1px solid var(--sep); }
+.opt input[type="radio"] { width: 20px; height: 20px; accent-color: var(--primary); }
+.opt input[type="date"], .opt input[type="time"] { font: inherit; font-size: 16px; color: var(--text); background: var(--surface-soft); border: 0; border-radius: 8px; padding: 6px 8px; min-width: 130px; }

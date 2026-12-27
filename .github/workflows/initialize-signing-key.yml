@@ -1,0 +1,64 @@
+name: Initialize Android signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Validate encryption secret
+        env:
+          SIGNING_KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIGNING_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY_ENCRYPTION_PASSWORD" ]; then
+            echo "::error::Add the SIGNING_KEY_ENCRYPTION_PASSWORD repository secret before running this workflow."
+            exit 1
+          fi
+          if [ "${#SIGNING_KEY_ENCRYPTION_PASSWORD}" -lt 24 ]; then
+            echo "::error::SIGNING_KEY_ENCRYPTION_PASSWORD must be at least 24 characters."
+            exit 1
+          fi
+
+      - name: Generate and encrypt release keystore
+        env:
+          SIGNING_KEY_ENCRYPTION_PASSWORD: ${{ secrets.SIGNING_KEY_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p .github/keystore
+          if [ -f .github/keystore/family-screen-release.jks.enc ]; then
+            echo "::error::An encrypted signing key already exists. Refusing to replace it."
+            exit 1
+          fi
+
+          keytool -genkeypair -v \
+            -keystore family-screen-release.jks \
+            -storepass "$SIGNING_KEY_ENCRYPTION_PASSWORD" \
+            -keypass "$SIGNING_KEY_ENCRYPTION_PASSWORD" \
+            -alias upload \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Family Screen, OU=Android, O=Family Screen"
+
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in family-screen-release.jks \
+            -out .github/keystore/family-screen-release.jks.enc \
+            -pass env:SIGNING_KEY_ENCRYPTION_PASSWORD
+
+          rm -f family-screen-release.jks
+
+      - name: Commit encrypted keystore
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keystore/family-screen-release.jks.enc
+          git commit -m "chore(android): initialize encrypted release signing key"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

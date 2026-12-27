@@ -69,8 +69,19 @@ class FamilyScreenService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     WatchSessionTracker.onScreenOff()
+                    reportScreenState(screenOffEvent = true)
+                }
+                Intent.ACTION_DREAMING_STARTED -> {
+                    ScreenStateTracker.dreaming = true
+                    reportScreenState()
+                }
+                Intent.ACTION_DREAMING_STOPPED -> {
+                    ScreenStateTracker.dreaming = false
+                    reportScreenState()
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    ScreenStateTracker.dreaming = false
+                    reportScreenState()
                     val wokeFromStandby = WatchSessionTracker.onScreenOn()
                     if (wokeFromStandby) {
                         app.pendingWakeAutoHide = true
@@ -86,12 +97,15 @@ class FamilyScreenService : Service() {
     override fun onCreate() {
         super.onCreate()
         app = application as FamilyScreenApp
+        ScreenStateTracker.init(this)
+        ScreenStateTracker.refresh()
         createNotificationChannel()
         startForegroundSafely(getString(R.string.service_status_disconnected))
         registerNetworkAndScreenHooks()
         observeWebSocketEvents()
         observeConnectionStatusNotification()
         startHttpSyncLoop()
+        startScreenStateLoop()
         app.logger.info(tag, "FamilyScreenService đã khởi động")
     }
 
@@ -230,6 +244,21 @@ class FamilyScreenService : Service() {
                         app.webSocketManager.connect(settings.serverUrl, event.deviceToken)
                     }
                 }
+            }
+        }
+    }
+
+    private fun reportScreenState(screenOffEvent: Boolean = false) {
+        ScreenStateTracker.refresh(screenOffEvent)
+        app.webSocketManager.sendScreenState()
+    }
+
+    // Ghi nhận đều đặn để thời gian xem dừng đúng lúc khi TV bị tắt nguồn
+    private fun startScreenStateLoop() {
+        serviceScope.launch {
+            while (true) {
+                delay(15_000L)
+                if (ScreenStateTracker.refresh()) app.webSocketManager.sendScreenState()
             }
         }
     }
@@ -424,6 +453,8 @@ class FamilyScreenService : Service() {
                 val filter = IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_DREAMING_STARTED)
+                    addAction(Intent.ACTION_DREAMING_STOPPED)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     registerReceiver(screenWakeReceiver, filter, RECEIVER_NOT_EXPORTED)
